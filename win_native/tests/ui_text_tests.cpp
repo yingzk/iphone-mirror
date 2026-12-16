@@ -51,6 +51,17 @@ int main()
     uxplay::set_ui_language(ui_language::english);
     check(uxplay::ui_string(uxplay::ui_text::exit) == L"Exit" && uxplay::ui_locale_name() == L"en-US",
           "English text and DirectWrite locale");
+    check(uxplay::ui_string(uxplay::ui_text::mode_latency) == L"Lowest latency", "the latency mode has its name");
+    check(uxplay::ui_string(uxplay::ui_text::about_tab_companion) == L"iPhone",
+          "the companion page has its tab");
+    std::array<std::wstring_view, 1> const saved_arguments{L"3"};
+    check(uxplay::ui_format(uxplay::ui_text::drop_saved, saved_arguments) ==
+              L"Saved to the iPhone photo library (3 item(s))",
+          "the saved notice fills in the count");
+    std::array<std::wstring_view, 2> const uploading_arguments{L"1", L"3"};
+    check(uxplay::ui_format(uxplay::ui_text::drop_uploading, uploading_arguments) ==
+              L"Saving to the iPhone photo library… 1/3",
+          "the uploading notice fills in both numbers");
 
     auto const detected = uxplay::detect_ui_language();
     check(detected.has_value() && !detected->windows_language.empty(), "the Windows display language is readable");
