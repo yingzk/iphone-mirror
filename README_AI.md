@@ -69,6 +69,8 @@ Up to 1.6 the program was published as "UxPlay for Windows (native)"; since
 | `lib/mdnsd/` | embedded mDNS responder (replaces Bonjour/Avahi), USB-link following | per file header |
 | `win_native/` | C++26 media engine, C API, build scripts, resources, tests | **MIT** (`win_native/LICENSE`, `SPDX-License-Identifier: MIT` in every file) |
 | `phone_control/` | C++26 remote control of the iPhone over its developer services (see "Remote control of the iPhone") | **GPL-3.0-or-later** (`SPDX-License-Identifier` in every file) |
+| `ios_companion/` | Swift companion app "MirrorDock Helper" and its keyboard extension, built unsigned by `.github/workflows/ios_companion.yml` (see "Companion app ... (since 1.13)") | **GPL-3.0-or-later** (`SPDX-License-Identifier` in every file) |
+| `.github/workflows/ios_companion.yml` | builds the companion IPA on a macOS runner and attaches it to tagged releases | — |
 | `LICENSE` | GPL-3.0 text | — |
 
 The program as a whole is GPL-3.0 (it links GPL-3.0 code). `win_native/`
