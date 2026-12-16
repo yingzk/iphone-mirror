@@ -982,6 +982,7 @@ MSYSTEM=CLANG64 bash -lc 'bash win_native/build_scripts/build_uxplay_native.sh <
 # tests
 <build_dir>/win_native/usb_link_tests.exe
 <build_dir>/win_native/ui_text_tests.exe
+<build_dir>/win_native/property_list_tests.exe
 <build_dir>/win_native/engine_smoke_test.exe <annexb stream> h264|h265 60 [auto|intel|nvidia] [quiet|loud] [zh-TW|zh-CN|en]
 # package (exe + guide + licences + complete corresponding source)
 python -I win_native/build_scripts/package_zip.py <build_dir> <uxplay_src> <msys2>/clang64 <src_root> dist/mirror_dock_win64.zip
@@ -1567,8 +1568,9 @@ delay (pre-connect, `latency` mode, high-refresh advertising). See "Companion
 app, dropped files, committed text and the new controls (since 1.13)" above.
 
 **How it was tested.** Built with MSYS2 CLANG64 with warnings as errors;
-`ui_text_tests` (0 failures, all eleven languages complete) and
-`usb_link_tests` (0 failures) pass. No iPhone was attached to this PC during
+`ui_text_tests` (0 failures, all eleven languages complete),
+`usb_link_tests` (0 failures) and `property_list_tests` (0 failures: text
+arrays, XML round trip, the companion result JSON) pass. No iPhone was attached to this PC during
 the work, no macOS/Swift toolchain was available, and no GitHub Actions run
 was made: the Swift companion app, its keyboard extension and the workflow
 were written but not compiled; the AFC, appservice and text-channel modules
