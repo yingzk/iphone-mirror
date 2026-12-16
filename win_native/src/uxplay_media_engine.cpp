@@ -1059,7 +1059,28 @@ namespace uxplay
             {
                 continue;
             }
-            accepted.push_back({file, utf16_to_utf8(file.filename().wstring())});
+            // a name the phone's file system is sure to take: the original
+            // one reduced to letters, digits, '.', '-' and '_'
+            std::string name = utf16_to_utf8(file.filename().wstring());
+            for (char &letter : name)
+            {
+                auto const byte = static_cast<unsigned char>(letter);
+                bool const safe = (byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z') ||
+                                  (byte >= '0' && byte <= '9') || byte == '.' || byte == '-' || byte == '_';
+                if (!safe)
+                {
+                    letter = '_';
+                }
+            }
+            if (name.size() > 96)
+            {
+                name.resize(96);
+            }
+            if (name.empty())
+            {
+                name = "file";
+            }
+            accepted.push_back({file, name});
         }
         if (accepted.empty())
         {
