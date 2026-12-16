@@ -197,23 +197,24 @@ namespace uxplay
 
             HRESULT STDMETHODCALLTYPE DragEnter(IDataObject *data, DWORD, POINTL, DWORD *effect) override
             {
-                bool const files = has_files(data);
-                if (files && on_over_)
+                accepts_files_ = has_files(data);
+                if (accepts_files_ && on_over_)
                 {
                     on_over_(true);
                 }
-                *effect = files ? DROPEFFECT_COPY : DROPEFFECT_NONE;
+                *effect = accepts_files_ ? DROPEFFECT_COPY : DROPEFFECT_NONE;
                 return S_OK;
             }
 
             HRESULT STDMETHODCALLTYPE DragOver(DWORD, POINTL, DWORD *effect) override
             {
-                *effect = DROPEFFECT_COPY;
+                *effect = accepts_files_ ? DROPEFFECT_COPY : DROPEFFECT_NONE;
                 return S_OK;
             }
 
             HRESULT STDMETHODCALLTYPE DragLeave() override
             {
+                accepts_files_ = false;
                 if (on_over_)
                 {
                     on_over_(false);
@@ -224,7 +225,8 @@ namespace uxplay
             HRESULT STDMETHODCALLTYPE Drop(IDataObject *data, DWORD, POINTL, DWORD *effect) override
             {
                 std::vector<std::wstring> paths;
-                bool const read = read_paths(data, paths);
+                bool const read = accepts_files_ && read_paths(data, paths);
+                accepts_files_ = false;
                 *effect = read ? DROPEFFECT_COPY : DROPEFFECT_NONE;
                 if (on_over_)
                 {
@@ -283,6 +285,7 @@ namespace uxplay
             }
 
             std::atomic<ULONG> references_{1};
+            bool accepts_files_ = false; // UI thread only (OLE calls arrive on it)
             drop_callback on_drop_;
             over_callback on_over_;
         };
@@ -1574,6 +1577,7 @@ namespace uxplay
                 // keep the monitor awake while mirrored video is on screen
                 stream_active.store(true);
                 apply_keep_awake();
+                update_dim();
                 if (fullscreen_wanted)
                 {
                     enter_fullscreen();
@@ -1842,6 +1846,7 @@ namespace uxplay
             {
                 overlay->owner_changed();
             }
+            update_dim();
             if (wparam == SIZE_RESTORED && placement_pending && !placing && !is_fullscreen.load())
             {
                 // the phone rotated while the window was maximized or minimized
@@ -2039,7 +2044,21 @@ namespace uxplay
         case WM_DEADCHAR:
             if (controlling())
             {
-                return 0; // the text of keys that went to the phone
+                // Keys that went to the phone as HID produce a WM_CHAR too;
+                // it is swallowed.  A character the input method let through
+                // without composing (English mode of a Chinese IME, say) is
+                // text the user typed: it goes to the phone like committed
+                // text.
+                if (message == WM_CHAR && wparam >= 0x20 && wparam != 0x7F)
+                {
+                    bool composing = false;
+                    if (ime_active(composing) && !detached && callbacks.on_text)
+                    {
+                        wchar_t const letter = static_cast<wchar_t>(wparam);
+                        callbacks.on_text(std::wstring_view{&letter, 1});
+                    }
+                }
+                return 0;
             }
             break;
         case WM_KEYDOWN:
@@ -2255,6 +2274,7 @@ namespace uxplay
             auto const *suggested = reinterpret_cast<RECT const *>(lparam);
             SetWindowPos(window, nullptr, suggested->left, suggested->top, suggested->right - suggested->left,
                          suggested->bottom - suggested->top, SWP_NOZORDER | SWP_NOACTIVATE);
+            update_dim();
             return 0;
         }
         case WM_DEVICECHANGE:
