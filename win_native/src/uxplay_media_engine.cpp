@@ -691,7 +691,15 @@ namespace uxplay
         case remote_control_problem::internal:
             break;
         }
-        window->notify(std::wstring{ui_string(ui_text::control_failed_title)}, std::wstring{ui_string(reason)});
+        // A pre-connect that finds no phone while nothing is mirrored is not
+        // worth a notification: there is nothing the user is trying to do.
+        bool const quiet = displayed_source.load() < 0 &&
+                           (problem == remote_control_problem::no_device ||
+                            problem == remote_control_problem::not_trusted);
+        if (!quiet)
+        {
+            window->notify(std::wstring{ui_string(ui_text::control_failed_title)}, std::wstring{ui_string(reason)});
+        }
         relabel_shown_stream();
     }
 
