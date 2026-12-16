@@ -1025,8 +1025,9 @@ static void print_info (char *name) {
     printf("-gpu g    GPU for decode/present: auto (display owner), integrated|intel,\n");
     printf("          discrete|nvidia (any vendor, AMD included), software|warp\n");
     printf("-mode m   quality (sharpest picture, a little more buffering), balanced\n");
-    printf("          (adapts to monitor, GPU and network; the default) or\n");
-    printf("          performance (lighter stream, lowest delay); also in the menu\n");
+    printf("          (adapts to monitor, GPU and network; the default), performance\n");
+    printf("          (lighter stream, low delay) or latency (shortest queue, newest\n");
+    printf("          picture first, follows the sender's lead); also in the menu\n");
     printf("-crop c   auto: cut the black bars around the content off, so the window\n");
     printf("          hugs it (key C); off: show the whole picture; also in the menu,\n");
     printf("          where a part can be framed by hand too (key X)\n");

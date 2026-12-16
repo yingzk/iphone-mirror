@@ -109,7 +109,7 @@ export namespace uxplay
 
         void set_volume(media_source source, double linear_gain);
 
-        // quality / balanced / performance: timing margins, frame dropping
+        // quality / balanced / performance / latency: timing margins, frame dropping
         // and scaling follow at once (the stream size is the host's part)
         void set_performance_mode(performance_mode mode);
         // off: the whole picture; automatic: black bars around the content are

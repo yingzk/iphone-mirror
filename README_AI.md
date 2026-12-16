@@ -276,17 +276,24 @@ Engine modules (`win_native/src`, C++26 named modules, `import std;`):
   (`mdns_thread`: queries + 2 s link check), RAOP httpd/RTP/NTP threads. The
   D3D11 immediate context is guarded by one recursive mutex shared with
   FFmpeg's D3D11VA lock callbacks.
-* **Performance modes** (`performance_mode`: quality / balanced / performance;
-  menu radio items, `-mode`, persisted as `performance_mode`; balanced is the
-  default and is the adaptive behaviour of earlier versions):
+* **Performance modes** (`performance_mode`: quality / balanced / performance /
+  latency (since 1.13); menu radio items, `-mode`, persisted as
+  `performance_mode`; balanced is the default and is the adaptive behaviour of
+  earlier versions):
 
-  | | quality | balanced | performance |
-  |---|---|---|---|
-  | video delay margin | refresh + 4 ms | refresh/2 + 4 ms | refresh/2 + 2 ms |
-  | audio buffering floor | max(latency + 12 ms, 3 refresh) | latency + 12 ms | latency + 8 ms |
-  | late frames | shown in order, dropped when > 2 periods late | in order, > 1 period | newest wins |
-  | presenter queue / delay limit | 13 pictures / 220 ms | 8 / 135 ms | 8 / 135 ms |
-  | stream size asked from the phone | monitor | monitor (1920x1080 box without a hardware decoder) | 1920x1080 box |
+  | | quality | balanced | performance | latency |
+  |---|---|---|---|---|
+  | video delay margin | refresh + 4 ms | refresh/2 + 4 ms | refresh/2 + 2 ms | refresh/2 + 1 ms |
+  | audio buffering floor | max(latency + 12 ms, 3 refresh) | latency + 12 ms | latency + 8 ms | latency + 4 ms |
+  | late frames | shown in order, dropped when > 2 periods late | in order, > 1 period | newest wins | newest wins |
+  | presenter queue / delay limit | 13 pictures / 220 ms | 8 / 135 ms | 8 / 135 ms | 3 / 135 ms |
+  | follows the sender's lead | only while control is ready | only while control is ready | only while control is ready | always, floor -250 ms |
+  | stream size asked from the phone | monitor | monitor (1920x1080 box without a hardware decoder) | 1920x1080 box | 1920x1080 box |
+
+  The longest lead floor is -150 ms in the other modes (`longest_lead_ns_default`)
+  and -250 ms in latency (`longest_lead_latency_ns`). Displays of 100 Hz or
+  more advertise their refresh rate up to 120 in the AirPlay `display`
+  description (`choose_stream_geometry`).
 
   The delay limit is the queue expressed in frame intervals of a 60 fps
   stream: a larger delay (after a network stall) would only make the
