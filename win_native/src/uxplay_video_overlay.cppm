@@ -26,7 +26,9 @@ export namespace uxplay
         apply_data_guard,
         enable_link_adapter,
         save_screenshot,
-        open_menu
+        open_menu,
+        phone_home,
+        app_switcher
     };
 
     // what the bar shows
@@ -39,6 +41,10 @@ export namespace uxplay
         bool muted = false;
         bool offer_data_guard = false;
         bool offer_enable_adapter = false;
+        // while the phone is controlled: a thin bar at the top with the
+        // phone's own commands (Home, App Switcher, screenshot, menu) and a
+        // drag area; the player's bar stays away then
+        bool phone_mode = false;
 
         bool operator==(overlay_model const &other) const = default;
     };

@@ -69,6 +69,8 @@ export namespace uxplay
         void set_data(std::string_view key, std::span<std::uint8_t const> value);
         // another property list as the value under `key`
         void set_list(std::string_view key, property_list value);
+        // an array of texts
+        void set_text_array(std::string_view key, std::span<std::string const> values);
 
         [[nodiscard]] outcome<std::string> to_xml() const;
         // the binary form ("bplist00")

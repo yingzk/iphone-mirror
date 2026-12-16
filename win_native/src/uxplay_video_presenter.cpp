@@ -59,6 +59,10 @@ namespace uxplay
                 // about 85 ms before their timestamps, i.e. 5 to 7 of them wait
                 // at 60 fps whatever the mode (a queue of 5 evicted them unseen)
                 return presentation_policy{8, 0, true, true};
+            case performance_mode::latency:
+                // only the newest picture counts: a short queue, the newest
+                // due picture wins, bilinear scaling
+                return presentation_policy{3, 0, true, true};
             case performance_mode::balanced:
                 break;
             }

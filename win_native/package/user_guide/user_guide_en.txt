@@ -440,3 +440,27 @@ contains FFmpeg (LGPL-2.1+ components), OpenSSL (Apache-2.0), libplist
 (LGPL-2.1+), LLVM libc++ (Apache-2.0 WITH LLVM-exception) and winpthreads
 (MIT). The source code and the full licence texts are in the folders
 "source" and "licenses".
+
+14. New in 1.13: control, dropped files, text and latency
+---------------------------------------------------------
+- Control starts by itself when the iPhone is on the cable; F8 pauses and
+  resumes it (setting remote_control_auto, on by default). The window has no
+  title bar and is shaped like a phone. Move the pointer to the top edge for
+  a thin bar with Home, App Switcher, screenshot and menu; Ctrl+1 Home,
+  Ctrl+2 App Switcher, Ctrl+3 Spotlight. A precision touchpad scroll drags a
+  held finger; double-click toggles full screen only when not controlling.
+- Drop pictures and videos (jpg, jpeg, png, heic, heif, gif, mp4, mov, m4v)
+  onto the window to save them to the iPhone's photo library.
+- In control mode the PC's input method stays active: committed text (for
+  example from Microsoft Pinyin) is typed into the iPhone as a whole.
+- Both need the companion app "MirrorDock Helper" on the iPhone (with the
+  MirrorDock keyboard extension). Download the unsigned IPA
+  MirrorDockHelper-unsigned.ipa from the project's Releases page, sign and
+  install it with Sideloadly or AltStore and your Apple ID (a free account
+  must re-sign it every 7 days), add "MirrorDock Keyboard" in Settings >
+  General > Keyboard > Keyboards > Add New Keyboard with "Allow Full Access"
+  on, and allow access to Photos the first time a file is dropped.
+- The new "Latency" mode (-mode latency) follows the sender's lead down to
+  -250 ms and keeps the newest picture; displays of 100 Hz or more advertise
+  up to 120 Hz. The control session connects as soon as the cable is
+  attached.

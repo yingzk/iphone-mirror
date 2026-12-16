@@ -63,6 +63,9 @@ namespace uxplay
 
         // "Camera" in both icon fonts
         constexpr std::wstring_view glyph_camera = L"";
+        // "Home" and "TaskView" in both icon fonts
+        constexpr std::wstring_view glyph_home = L"";
+        constexpr std::wstring_view glyph_app_switcher = L"";
 
         enum class element
         {
@@ -74,7 +77,9 @@ namespace uxplay
             capture,
             mute,
             more,
-            fullscreen
+            fullscreen,
+            home,
+            app_switcher
         };
 
         struct hit_box
@@ -410,6 +415,53 @@ namespace uxplay
         target->BeginDraw();
         target->Clear(rgba(0.0F, 0.0F, 0.0F, 0.0F));
 
+        if (model.phone_mode)
+        {
+            // top bar: dark at the top, fading out downwards
+            std::array const stops{D2D1_GRADIENT_STOP{0.0F, rgba(0.0F, 0.0F, 0.0F, 0.62F)},
+                                   D2D1_GRADIENT_STOP{0.55F, rgba(0.0F, 0.0F, 0.0F, 0.24F)},
+                                   D2D1_GRADIENT_STOP{1.0F, rgba(0.0F, 0.0F, 0.0F, 0.0F)}};
+            ComPtr<ID2D1GradientStopCollection> collection;
+            ComPtr<ID2D1LinearGradientBrush> gradient;
+            if (SUCCEEDED(target->CreateGradientStopCollection(stops.data(), static_cast<UINT32>(stops.size()),
+                                                               collection.GetAddressOf())) &&
+                SUCCEEDED(target->CreateLinearGradientBrush(
+                    D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES{D2D1_POINT_2F{0.0F, 0.0F},
+                                                          D2D1_POINT_2F{0.0F, height}},
+                    collection.Get(), gradient.GetAddressOf())))
+            {
+                target->FillRectangle(D2D1_RECT_F{0.0F, 0.0F, width, height}, gradient.Get());
+            }
+            float const top = bottom_margin;
+            std::wstring_view const home_label = ui_string(ui_text::phone_home);
+            std::wstring_view const switcher_label = ui_string(ui_text::app_switcher);
+            std::wstring_view const capture_label = ui_string(ui_text::screenshot);
+            std::wstring_view const more_label = ui_string(ui_text::more);
+            // buttons from the left; the rest of the bar is a drag area
+            float left = side_margin;
+            float right = left + button_width(home_label);
+            draw_icon_button(element::home, glyph_home, home_label, right, top, left);
+            left = right + icon_gap;
+            right = left + button_width(switcher_label);
+            draw_icon_button(element::app_switcher, glyph_app_switcher, switcher_label, right, top, left);
+            left = right + icon_gap;
+            right = left + button_width(capture_label);
+            draw_icon_button(element::capture, glyph_camera, capture_label, right, top, left);
+            left = right + icon_gap;
+            right = left + button_width(more_label);
+            draw_icon_button(element::more, glyph_more, more_label, right, top, left);
+            HRESULT const result = target->EndDraw();
+            if (result == D2DERR_RECREATE_TARGET)
+            {
+                if (status const recreated = create_target(); !recreated)
+                {
+                    log::warning("control bar: {}", recreated.error().describe());
+                }
+            }
+            drawn_dpi = dpi;
+            return;
+        }
+
         // backdrop: transparent at the top, dark at the bottom (keeps the video visible)
         std::array const stops{D2D1_GRADIENT_STOP{0.0F, rgba(0.0F, 0.0F, 0.0F, 0.0F)},
                                D2D1_GRADIENT_STOP{0.45F, rgba(0.0F, 0.0F, 0.0F, 0.32F)},
@@ -610,7 +662,7 @@ namespace uxplay
             hide_now();
             return;
         }
-        position = POINT{origin.x, origin.y + client.bottom - height};
+        position = POINT{origin.x, model.phone_mode ? origin.y : origin.y + client.bottom - height};
         ensure_surface(width, height);
         if (shown)
         {
@@ -723,6 +775,12 @@ namespace uxplay
         case element::fullscreen:
             on_command(overlay_command::toggle_fullscreen);
             break;
+        case element::home:
+            on_command(overlay_command::phone_home);
+            break;
+        case element::app_switcher:
+            on_command(overlay_command::app_switcher);
+            break;
         case element::none:
             break;
         }
@@ -770,6 +828,15 @@ namespace uxplay
             SetTimer(window, idle_timer_id, idle_hide_ms, nullptr);
             return 0;
         case WM_LBUTTONDOWN:
+            if (model.phone_mode && hit(lparam) == element::none)
+            {
+                // the empty part of the top bar drags the video window
+                POINT cursor{};
+                GetCursorPos(&cursor);
+                SendMessageW(owner, WM_NCLBUTTONDOWN, HTCAPTION,
+                             MAKELPARAM(cursor.x, cursor.y));
+                return 0;
+            }
             pressed = hit(lparam);
             SetCapture(window);
             draw();

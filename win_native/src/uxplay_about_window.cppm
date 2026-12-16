@@ -43,7 +43,8 @@ export namespace uxplay
     {
         overview,
         this_pc,
-        components
+        components,
+        companion
     };
 
     // what the window says about the program itself

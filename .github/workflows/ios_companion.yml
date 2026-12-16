@@ -1,0 +1,44 @@
+name: iOS companion
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+      - "win-native-*"
+  pull_request:
+    paths:
+      - "ios_companion/**"
+      - ".github/workflows/ios_companion.yml"
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate Xcode project
+        working-directory: ios_companion
+        run: xcodegen generate
+      - name: Build unsigned
+        working-directory: ios_companion
+        run: |
+          xcodebuild -project MirrorDockHelper.xcodeproj -scheme MirrorDockHelper \
+            -configuration Release -sdk iphoneos -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+      - name: Package IPA
+        working-directory: ios_companion
+        run: |
+          mkdir -p dist/Payload
+          cp -R build/Build/Products/Release-iphoneos/MirrorDockHelper.app dist/Payload/
+          (cd dist && zip -qry ../MirrorDockHelper-unsigned.ipa Payload)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MirrorDockHelper-unsigned-ipa
+          path: ios_companion/MirrorDockHelper-unsigned.ipa
+      - name: Attach IPA to release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ios_companion/MirrorDockHelper-unsigned.ipa

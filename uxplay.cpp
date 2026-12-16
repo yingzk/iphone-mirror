@@ -1765,8 +1765,10 @@ static void parse_arguments (int argc, char *argv[]) {
                 mode_choice = NATIVE_MEDIA_MODE_BALANCED;
             } else if (choice == "performance") {
                 mode_choice = NATIVE_MEDIA_MODE_PERFORMANCE;
+            } else if (choice == "latency") {
+                mode_choice = NATIVE_MEDIA_MODE_LATENCY;
             } else {
-                startup_message("invalid \"-mode %s\": choices are quality, balanced, performance\n", argv[i]);
+                startup_message("invalid \"-mode %s\": choices are quality, balanced, performance, latency\n", argv[i]);
                 startup_exit(1);
             }
         } else if (arg == "-crop") {
@@ -2623,7 +2625,7 @@ static void choose_stream_geometry(void) {
     }
     int const mode = native_media_performance_mode();
     bool const software_decode = !info.h264_hardware && !(h265_support && info.hevc_hardware);
-    bool const light_stream = mode == NATIVE_MEDIA_MODE_PERFORMANCE ||
+    bool const light_stream = mode == NATIVE_MEDIA_MODE_PERFORMANCE || mode == NATIVE_MEDIA_MODE_LATENCY ||
                               (mode == NATIVE_MEDIA_MODE_BALANCED && software_decode);
     if (!user_set_display) {
         unsigned width = (unsigned) info.width;
@@ -2641,10 +2643,13 @@ static void choose_stream_geometry(void) {
         }
         display[0] = (unsigned short) std::min(width, 9999u);
         display[1] = (unsigned short) std::min(height, 9999u);
-        display[2] = (unsigned short) std::min(info.refresh_hz, 255);
+        /* a fast monitor: ask the iPhone for its refresh rate, up to 120 Hz */
+        int const advertised_refresh = info.refresh_hz >= 100 ? std::min(info.refresh_hz, 120) : info.refresh_hz;
+        display[2] = (unsigned short) std::min(advertised_refresh, 255);
     }
     if (!user_set_fps) {
-        display[3] = (unsigned short) std::min(info.refresh_hz, 60);
+        display[3] = (unsigned short) (info.refresh_hz >= 100 ? std::min(info.refresh_hz, 120)
+                                                                 : std::min(info.refresh_hz, 60));
     }
     if (raop) {
         if (display[0]) raop_set_plist(raop, "width", (int) display[0]);
@@ -2654,8 +2659,10 @@ static void choose_stream_geometry(void) {
     }
     LOGI("advertising display %ux%u @ %u Hz, max %u fps, codecs %s (mode %s%s%s)", display[0], display[1],
          display[2], display[3], h265_support ? "H.265 + H.264" : "H.264",
-         mode == NATIVE_MEDIA_MODE_QUALITY ? "quality" : (mode == NATIVE_MEDIA_MODE_PERFORMANCE ? "performance"
-                                                                                                : "balanced"),
+         mode == NATIVE_MEDIA_MODE_QUALITY       ? "quality"
+         : mode == NATIVE_MEDIA_MODE_PERFORMANCE ? "performance"
+         : mode == NATIVE_MEDIA_MODE_LATENCY     ? "latency"
+                                                 : "balanced",
          software_decode ? ", no hardware video decoder" : "", user_set_display ? ", size set with -s" : "");
 }
 

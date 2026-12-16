@@ -487,3 +487,11 @@ GPL-3.0-or-later. Contiene FFmpeg (componentes LGPL-2.1+), OpenSSL
 (Apache-2.0), libplist (LGPL-2.1+), LLVM libc++ (Apache-2.0 WITH
 LLVM-exception) y winpthreads (MIT). El código fuente y los textos completos
 de las licencias están en las carpetas «source» y «licenses».
+
+14. Novedades de 1.13: control, archivos arrastrados, texto y latencia
+----------------------------------------------------------------------
+- El control empieza solo cuando el iPhone está conectado por cable; F8 lo pausa y reanuda (ajuste remote_control_auto, activado por defecto). La ventana no tiene barra de título y tiene forma de teléfono. Al llevar el puntero al borde superior aparece una barra fina con Inicio, Selector de apps, captura y menú; Ctrl+1 Inicio, Ctrl+2 Selector de apps, Ctrl+3 Spotlight. El desplazamiento de un panel táctil de precisión arrastra un dedo mantenido; el doble clic solo alterna la pantalla completa si no se está controlando.
+- Arrastre imágenes y vídeos (jpg, jpeg, png, heic, heif, gif, mp4, mov, m4v) a la ventana para guardarlos en la fototeca del iPhone.
+- En modo control el método de entrada del PC sigue activo: el texto confirmado (por ejemplo de Microsoft Pinyin) se escribe en el iPhone de una vez.
+- Ambas cosas necesitan la app complementaria «MirrorDock Helper» en el iPhone (con la extensión de teclado MirrorDock). Descargue el IPA sin firmar MirrorDockHelper-unsigned.ipa de la página Releases, fírmelo e instálelo con Sideloadly o AltStore y su Apple ID (una cuenta gratuita debe volver a firmarlo cada 7 días), añada «MirrorDock Keyboard» en Ajustes › General › Teclado › Teclados › Añadir teclado nuevo con Permitir acceso completo y permita el acceso a Fotos la primera vez que suelte un archivo.
+- El nuevo modo «Latencia mínima» (-mode latency) sigue el adelanto del emisor hasta -250 ms y prefiere la imagen más reciente; las pantallas de 100 Hz o más anuncian hasta 120 Hz. La sesión de control se conecta en cuanto se enchufa el cable.

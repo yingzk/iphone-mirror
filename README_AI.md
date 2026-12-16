@@ -205,15 +205,15 @@ Engine modules (`win_native/src`, C++26 named modules, `import std;`):
 | `uxplay_status`, `uxplay_log`, `uxplay_clock` | explicit failure outcomes, log sink, QPC-ns timeline |
 | `uxplay_system_tuning` | EcoQoS/power-throttling opt-out, MMCSS, priority, DPI |
 | `uxplay_gpu_device` | D3D11 device on the GPU that physically scans out the monitor (QueryDisplayConfig LUID), DWM composition clock |
-| `uxplay_video_window` | Win32 window + UI thread: placement per orientation, aspect-locked resizing, borderless fullscreen toggle (double-click/F/F11/Alt+Enter, Esc), always on top (T), dark title bar, keep-awake while a stream plays, tray icon/menu (modes, link, mute, screenshot, start with Windows, log, update check, about), the same menu on a right click anywhere on the picture (`WM_CONTEXTMENU`; a right click that cancels a frame opens none), second-launch and session-end messages; **F9** asks for a screenshot (a key of the window's own, also while the phone is controlled); `notice()` shows a line of text on the picture |
+| `uxplay_video_window` | Win32 window + UI thread: placement per orientation, aspect-locked resizing, borderless fullscreen toggle (double-click/F/F11/Alt+Enter, Esc), always on top (T), keep-awake while a stream plays, tray icon/menu (modes incl. latency, link, mute, screenshot, start with Windows, log, update check, about), the same menu on a right click anywhere on the picture (`WM_CONTEXTMENU`; a right click that cancels a frame opens none), second-launch and session-end messages; **F9** asks for a screenshot (a key of the window's own, also while the phone is controlled); `notice()` shows a line of text on the picture; **since 1.13** a borderless phone-shaped window (DWM rounded corners and shadow, `WS_POPUP`, manual `WM_NCHITTEST`/`WM_NCCALCSIZE`), an OLE drop target (`IDropTarget`, `CF_HDROP`) for pictures and videos, input-method composition kept alive in control mode (`WM_IME_COMPOSITION` → committed text), Ctrl+1/2/3 (Home, App Switcher, Spotlight), a dimming layer while the window is not active, and double-click only toggles full screen when not controlling |
 | `uxplay_settings` | per-user settings in `HKCU\Software\MirrorDock` (read/write with explicit outcomes) and the "start with Windows" Run entry |
 | `uxplay_crash_report` | unhandled-exception / terminate record and minidump next to the log |
-| `uxplay_video_overlay` | player-style control bar: layered, non-activating popup owned by the video window, Direct2D/DirectWrite (software rasterizer), Segoe Fluent/MDL2 icon glyphs; fades in on real pointer movement, out after 3 s idle (stays while hovered); link switch, screenshot, mute, menu, fullscreen, alert chips. A second window of the same kind is the notice: a pill of text over the picture that goes away by itself (click-through, 1.8 s, then a fade) |
+| `uxplay_video_overlay` | player-style control bar: layered, non-activating popup owned by the video window, Direct2D/DirectWrite (software rasterizer), Segoe Fluent/MDL2 icon glyphs; fades in on real pointer movement, out after 3 s idle (stays while hovered); link switch, screenshot, mute, menu, fullscreen, alert chips. A second window of the same kind is the notice: a pill of text over the picture that goes away by itself (click-through, 1.8 s, then a fade). **Since 1.13** while the phone is controlled the bar is a thin top bar (Home, App Switcher, screenshot, menu) that fades in when the pointer nears the top edge; its empty part drags the window |
 | `uxplay_video_decoder`, `uxplay_video_frame` | FFmpeg H.264/HEVC, D3D11VA, shader-readable decoder textures (zero copy); surface pool sized from the stream (below); falls back to the software decoder by itself and replays the units since the last parameter sets; `luma_reader` (CPU view of a picture's luma for the crop detector) |
 | `uxplay_video_presenter` | flip-model swap chain, frame-latency waitable (max latency 1), timestamp-scheduled presentation on a high-resolution waitable timer, per-mode drop policy, crop region (`set_crop`), frees every per-stream GPU object and the swap chain when nothing is shown, reports a lost device; `capture()` hands back the picture that is on screen in its own resolution (the render thread draws it once more, with the same shader, into an off-screen texture and reads that back) |
 | `uxplay_crop_detector` | pure logic: black-bar measurement of a luma plane and the cautious policy that turns it into a crop region (below) |
 | `uxplay_audio_decoder`, `uxplay_audio_output` | AAC-ELD/ALAC/AAC-LC/LPCM -> float32 at device rate; WASAPI IAudioClient3 low-latency period, per-sample scheduling with cubic-resampling rate correction (at most 1.2 %, so that it can follow the timeline's glide while the phone is controlled; in step with the clock it is a few parts in a million), mute, soft limiter; the stream runs only while a source has audio queued (stopped after 3 s of silence, endpoint released 2 s later when no source is in use), endpoint failures are retried with back-off |
-| `uxplay_media_engine` | the AirPlay pipeline and the shared presentation timeline |
+| `uxplay_media_engine` | the AirPlay pipeline and the shared presentation timeline; **since 1.13** the control session is pre-connected as soon as control is wanted (not waiting for a picture), a `latency` mode follows the sender's lead with a 250 ms floor, and a work thread sends committed text (`uxplay_text_channel`) and dropped files (`uxplay_house_arrest` → companion app → `outbox/result.json`) |
 | `uxplay_media_types` | media source identity (AirPlay), `performance_mode` |
 | `uxplay_ui_text` | interface text table in eleven languages (completeness and `{}` placeholder counts checked at compile time), Windows display-language detection, DirectWrite locale |
 | `uxplay_usb_link` | iPhone USB network link (AirPlay over the Personal Hotspot cable): attach/link detection, tray status and hints, link classification for the window label, cellular-data guard |
@@ -226,7 +226,7 @@ Engine modules (`win_native/src`, C++26 named modules, `import std;`):
 | `uxplay_system_repair` | carries out a `report_action`: a firewall rule (`netsh`) or Apple's service (`sc`) through `uxplay_elevation`, or the page of Windows' Settings where the matter is settled |
 | `uxplay_elevation` | starts one of Windows' own tools with administrator rights behind the consent prompt (`ShellExecuteExW`, "runas") and waits for its exit code; no code of the program runs elevated. Used by the USB link's adapter switch and by the repairs |
 | `uxplay_screenshot` | writes a picture as a PNG file (WIC) into `Pictures\MirrorDock` and puts it on the clipboard (a bitmap, and PNG for the programs that know it) |
-| `uxplay_about_window` | the About window: a window and a thread of its own, three pages drawn with Direct2D/DirectWrite (software rasterizer), light or dark as Windows is set, per-monitor DPI, scrolling, mouse and keyboard; it shows what it is handed (since 1.12 also how an update goes) and reports what the user wants (also a repair of a row, "Update now", "Restart now") |
+| `uxplay_about_window` | the About window: a window and a thread of its own, four pages (since 1.13 including the iPhone companion's instructions) drawn with Direct2D/DirectWrite (software rasterizer), light or dark as Windows is set, per-monitor DPI, scrolling, mouse and keyboard; it shows what it is handed (since 1.12 also how an update goes) and reports what the user wants (also a repair of a row, "Update now", "Restart now") |
 | `native_media_bridge.cpp` | C API (`win_native/include/native_media.h`) used by `uxplay.cpp` |
 
 ## Invariants
@@ -601,7 +601,10 @@ depends on the engine):
 | `uxplay_cryptex` | cryptexd: what is installed, the chip's identity, a nonce, installing a cryptex |
 | `uxplay_http_client` | one HTTP request through WinHTTP; optionally with one root certificate as the only trusted one |
 | `uxplay_developer_image` | the Developer Disk Image: fetch, verify, cache, Apple's signature, installation |
-| `uxplay_remote_control` | the session: a worker thread that connects, serves and ends; the only module the engine imports |
+| `uxplay_remote_control` | the session: a worker thread that connects, serves and ends; since 1.13 also `app_switcher()`, a held-finger `drag()` for precision touchpads and `tap()` |
+| `uxplay_house_arrest` | (1.13) `com.apple.mobile.house_arrest` (`VendDocuments`) and the AFC protocol inside it: directories, write, read, remove, list |
+| `uxplay_app_service` | (1.13) whether an app is installed (`com.apple.mobile.installation_proxy`) and starting it (`com.apple.coredevice.appservice` in the tunnel) |
+| `uxplay_text_channel` | (1.13) text to the MirrorDock keyboard extension on the phone: usbmux TCP connection to port 47321, length-prefixed frames |
 
 **Session** (`remote_control::state::connect`, worker thread): usbmuxd lists
 the phone on the cable → lockdown session (TLS) → iOS version (below 27:
@@ -697,6 +700,76 @@ another handshake, and a real TCP), the media remote as a fallback without
 Developer Mode, phones with more than one screen (the touch surface would
 have to be chosen by display), restarting the screen stream when another
 client stopped it.
+
+## Companion app, dropped files, committed text and the new controls (since 1.13)
+
+**Why a companion app.** The developer services of iOS have no interface to
+write the photo library or to insert arbitrary text. Both therefore go
+through a small app on the iPhone (`ios_companion/`, GPL-3.0): *MirrorDock
+Helper* (bundle id `com.mirrordock.helper`) with a keyboard extension
+(`com.mirrordock.helper.keyboard`). The unsigned IPA is built by
+`.github/workflows/ios_companion.yml` on a macOS runner; the user signs it
+with their own Apple ID (Sideloadly or AltStore; a free account must re-sign
+every 7 days). The About window has a fourth page with these instructions.
+
+**Dropped pictures and videos.** The video window is an OLE drop target
+(`IDropTarget`, `CF_HDROP`). While a drag is over the picture the notice shows
+"Drop to save to Photos". On drop the work thread of the engine
+(`media_engine::state::upload_dropped`) keeps only `.jpg .jpeg .png .heic
+.heif .gif .mp4 .mov .m4v` (anything else: `drop_unsupported`), asks
+`app_installed`, opens `afc_session::open(lockdown, companion_bundle_id)`,
+creates `inbox/` and `outbox/`, removes a stale `outbox/result.json`, uploads
+each file into `inbox/<n>_<name>` (notice `drop_uploading` with done/total),
+launches the companion with `launch_app`, and polls `outbox/result.json`
+every 250 ms for up to 30 s. The app imports each file with
+`PHAssetCreationRequest` (add-only photo access, the system asks once),
+deletes it, and writes `{"done": true, "saved": N, "failed": M, "error": "..."}`.
+The PC then shows `drop_saved` (N) or `drop_failed` (reason). A phone without
+the app shows `companion_missing_title` + `companion_missing_text`. AFC is
+single-threaded request/response over the `house_arrest` TLS stream (packet
+header 40 bytes, magic `CFA6LPAA`; operations STATUS 1, DATA 2, READ_DIR 3,
+REMOVE_PATH 8, MAKE_DIR 9, FILE_WRITE 0x0C, FILE_READ 0x0D, FILE_CLOSE 0x0F,
+FILE_OPEN 0x13).
+
+**Text from the PC's input method.** In control mode the window no longer
+detaches the input method context. `WM_IME_COMPOSITION` with `GCS_RESULTSTR`
+gives the committed text; it is posted to the work thread and sent with
+`send_text_command(insert, utf8)` — a usbmux TCP connection to port 47321 on
+the phone (the keyboard extension's listener), a frame of 4-byte big-endian
+length, command byte (1 insert, 2 backspace, 3 newline) and UTF-8 text; the
+extension answers one byte and types with `textDocumentProxy`. Keys that are
+part of a composition (or typed while an IME is open) go to `DefWindowProc`
+and are not sent as HID; shortcuts (F-keys, Ctrl+1/2/3, Ctrl+C/V/X/A/Z) still
+go as HID. When the extension is not the keyboard in use the port is closed:
+the text is dropped and the hint `text_keyboard_hint` is shown once per run
+(there is no HID fallback for composed text: HID cannot type CJK characters).
+
+**Mac "iPhone Mirroring" style controls.** Control starts by itself when the
+phone is on the cable and control is wanted (`remote_control_auto`, default
+1; F8 pauses/resumes). Ctrl+1 Home, Ctrl+2 App Switcher (`app_switcher()`:
+swipe up from the bottom edge by 0.45 of the screen in 220 ms, hold 450 ms,
+release), Ctrl+3 Spotlight (HID Cmd+Space). A precision touchpad scroll
+becomes one held finger that follows 1:1 (`drag()`), lifted 80 ms after the
+last movement; a notched wheel still scrolls discretely. Double-click only
+toggles full screen when not controlling.
+
+**Connection and latency.** The control thread starts connecting as soon as
+control is wanted (cable attached), without waiting for the first picture;
+the log says how many milliseconds after the picture appeared control was
+ready (or that it was ready before). `performance_mode::latency` (`-mode
+latency`, menu) uses presenter queue 3, newest due wins, always follows the
+sender's lead with the delay floor at -250 ms (balanced: -150 ms) and audio
+rate correction within 1.2 %. Displays of 100 Hz or more advertise their
+refresh rate (capped at 120) in the AirPlay `display` description; the
+statistics line adds the received fps.
+
+**Not verifiable here:** the companion app and keyboard extension were not
+compiled (no macOS/Swift toolchain on this PC) and nothing that needs the
+phone was run: house_arrest/AFC access to the app's Documents, CoreDevice
+appservice launch, the keyboard extension's listener (whether it needs
+Allow Full Access), photo import, and the latency/fps measurements with a
+real iPhone. Those remain to be checked on the phone and in a GitHub Actions
+run.
 
 ## The About window, the update check and "This PC" (since 1.11)
 
@@ -1030,7 +1103,7 @@ private key alone. That key never enters the tree, a build or a package.
 ## Options specific to this build
 
 `-gpu auto|integrated|discrete|software` (aliases `intel`, `nvidia`, `warp`),
-`-mode quality|balanced|performance` (default: the mode saved by the menu,
+`-mode quality|balanced|performance|latency` (default: the mode saved by the menu,
 else balanced), `-crop auto|off`, `-ui auto|en|zh-TW|zh-CN|ja|ko|es|de|fr|vi|th|ru`
 (interface language),
 `-h264` / `-h265` (by default H.265 is offered only with HEVC hardware
@@ -1471,3 +1544,25 @@ clipboard of its own). Four things about that environment cost time:
 
 Everything listed as not observed for 1.9 to 1.11 still applies, except
 that the update check now also tells whether a release is signed.
+
+
+## State of 1.13 (2026-12-17)
+
+1.13 redesigns control after macOS "iPhone Mirroring" (automatic control,
+borderless phone-shaped window with a top hover bar, Ctrl+1/2/3, App Switcher
+gesture, held-finger touchpad drag), adds dropped pictures/videos into Photos
+and PC input-method text through the new iPhone companion app, and lowers the
+delay (pre-connect, `latency` mode, high-refresh advertising). See "Companion
+app, dropped files, committed text and the new controls (since 1.13)" above.
+
+**How it was tested.** Built with MSYS2 CLANG64 with warnings as errors;
+`ui_text_tests` (0 failures, all eleven languages complete) and
+`usb_link_tests` (0 failures) pass. No iPhone was attached to this PC during
+the work, no macOS/Swift toolchain was available, and no GitHub Actions run
+was made: the Swift companion app, its keyboard extension and the workflow
+were written but not compiled; the AFC, appservice and text-channel modules
+compile but have not talked to a phone; drag-and-drop, the input-method path,
+Ctrl+1/2/3, the top bar, the App Switcher gesture and the latency mode were
+not seen on screen or with a phone. The measurements of connection time,
+`sync delay` and fps before and after (and the feasibility checks of plan
+step 0) remain to be taken with the phone.

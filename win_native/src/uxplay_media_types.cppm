@@ -34,11 +34,15 @@ export namespace uxplay
     // balanced    - adapts to the monitor, the GPU and the network (default)
     // performance - the lowest delay and load: a lighter stream, minimal
     //               buffering, late frames are skipped
+    // latency     - the lowest delay that still works: a short queue where the
+    //               newest due picture wins, and pictures and sound are
+    //               presented as early as they arrive in time
     enum class performance_mode : int
     {
         quality = 0,
         balanced = 1,
-        performance = 2
+        performance = 2,
+        latency = 3
     };
 
     [[nodiscard]] constexpr std::string_view performance_mode_name(performance_mode mode)
@@ -49,6 +53,8 @@ export namespace uxplay
             return "quality";
         case performance_mode::performance:
             return "performance";
+        case performance_mode::latency:
+            return "latency";
         case performance_mode::balanced:
             break;
         }

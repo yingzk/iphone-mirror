@@ -331,3 +331,11 @@ GPL-3.0-or-later。內含 FFmpeg（LGPL-2.1+ 組件）、OpenSSL
 （Apache-2.0）、libplist（LGPL-2.1+）、LLVM libc++（Apache-2.0 WITH
 LLVM-exception）與 winpthreads（MIT）。原始碼與完整授權文字見 source 與
 licenses 資料夾。
+
+14. 1.13 新增：操作方式、拖入檔案、文字上屏與延遲
+-----------------------------
+- 插上傳輸線後控制會自動開啟，按 F8 可暫停或恢復（設定項 remote_control_auto 預設為 1）。視窗沒有標題列，形狀像手機；滑鼠移到頂部會淡入細列，內有主畫面、App 切換器、截圖與選單；Ctrl+1 主畫面、Ctrl+2 App 切換器、Ctrl+3 聚焦搜尋。高精度觸控板捲動是一根按住的手指 1:1 跟隨；操作 iPhone 時雙擊不再切換全螢幕。
+- 把圖片或影片（jpg、jpeg、png、heic、heif、gif、mp4、mov、m4v）拖進視窗，就會存進 iPhone 相簿。
+- 操作時電腦輸入法保持啟用：組好並確定的文字（例如微軟注音／拼音）整段上屏到 iPhone。
+- 以上兩項需要 iPhone 上的配套 App「MirrorDock Helper」（含 MirrorDock 鍵盤擴充功能）。在專案 Releases 頁下載未簽署的 MirrorDockHelper-unsigned.ipa，用 Sideloadly 或 AltStore 以你的 Apple ID 簽署並安裝（免費帳號每 7 天要重簽一次）；在「設定 › 通用 › 鍵盤 › 鍵盤 › 新增鍵盤」加入「MirrorDock 鍵盤」並開啟「允許完全取用」；第一次拖入檔案時允許取用相簿。
+- 新增「最低延遲」模式（-mode latency）：佇列 3 幀、最新畫面優先、跟隨發送端領先量至 -250 ms；100 Hz 以上的顯示器會向 iPhone 宣告最高 120 Hz。插線後控制工作階段立即連線。

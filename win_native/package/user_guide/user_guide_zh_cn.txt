@@ -546,3 +546,11 @@ LLVM libc++（Apache-2.0 WITH
 LLVM-exception）和 winpthreads（MIT）。
 源代码和完整的许可证文本位于“source”和
 “licenses”文件夹。
+
+14. 1.13 新增：操作方式、拖入文件、文字上屏与延迟
+-----------------------------
+- 插上数据线后控制会自动开启，按 F8 可暂停或恢复（设置项 remote_control_auto 默认为 1）。窗口没有标题栏，形状像手机；鼠标移到顶部会淡入细栏，内有主屏幕、App 切换器、截图与菜单；Ctrl+1 主屏幕、Ctrl+2 App 切换器、Ctrl+3 聚焦搜索。高精度触控板滚动是一根按住的手指 1:1 跟随；操作 iPhone 时双击不再切换全屏。
+- 把图片或视频（jpg、jpeg、png、heic、heif、gif、mp4、mov、m4v）拖进窗口，就会存进 iPhone 相册。
+- 操作时电脑输入法保持启用：组好并确定的文字（例如微软拼音）整段上屏到 iPhone。
+- 以上两项需要 iPhone 上的配套 App“MirrorDock Helper”（含 MirrorDock 键盘扩展）。在项目 Releases 页下载未签名的 MirrorDockHelper-unsigned.ipa，用 Sideloadly 或 AltStore 以你的 Apple ID 签名并安装（免费账号每 7 天要重签一次）；在“设置 › 通用 › 键盘 › 键盘 › 添加新键盘”加入“MirrorDock 键盘”并打开“允许完全访问”；第一次拖入文件时允许访问相册。
+- 新增“最低延迟”模式（-mode latency）：队列 3 帧、最新画面优先、跟随发送端领先量至 -250 ms；100 Hz 以上的显示器会向 iPhone 宣告最高 120 Hz。插线后控制会话立即连接。

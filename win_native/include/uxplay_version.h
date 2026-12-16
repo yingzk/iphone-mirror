@@ -26,11 +26,11 @@
 #define UXPLAY_LEGACY_PRODUCT_NAME "UxPlay"
 
 #define UXPLAY_VERSION_MAJOR 1
-#define UXPLAY_VERSION_MINOR 12
+#define UXPLAY_VERSION_MINOR 13
 #define UXPLAY_VERSION_PATCH 0
-#define UXPLAY_VERSION_TEXT "1.12.0"
+#define UXPLAY_VERSION_TEXT "1.13.0"
 /* the day this version was published (ISO 8601), shown in "About" */
-#define UXPLAY_RELEASE_DATE "2026-11-13"
+#define UXPLAY_RELEASE_DATE "2026-12-17"
 #define UXPLAY_CORE_VERSION "1.74"
 #define UXPLAY_PROJECT_URL "https://github.com/bestkakkoii/MirrorDock"
 /* Where the update check asks for the newest published release (GitHub's

@@ -77,6 +77,18 @@ namespace uxplay
         constexpr auto scroll_rest = std::chrono::milliseconds{70};
         constexpr auto swipe_travel = std::chrono::milliseconds{100};
         constexpr auto gesture_step = std::chrono::milliseconds{10};
+        // The App Switcher: up from the bottom edge, about 45 % of the screen,
+        // in a brisk but not flinging motion; the finger then rests on the
+        // screen (reports keep coming, so the phone sees it held still) before
+        // it lifts.
+        constexpr double app_switcher_fraction = 0.45;
+        constexpr auto app_switcher_travel = std::chrono::milliseconds{220};
+        constexpr auto app_switcher_hold = std::chrono::milliseconds{450};
+        constexpr auto app_switcher_step = std::chrono::milliseconds{16};
+        // a touchpad drag: the finger lifts this long after the last movement
+        constexpr auto drag_rest = std::chrono::milliseconds{80};
+        // how long a tap keeps its keys down
+        constexpr auto tap_hold = std::chrono::milliseconds{50};
         // shorter than this the phone takes it for a tap (about 1.5 % of the screen)
         constexpr int shortest_gesture = 1000;
         constexpr int full_scale = 65535;
@@ -192,7 +204,10 @@ namespace uxplay
                 touch,
                 scroll,
                 swipe,
+                app_switcher,
+                drag,
                 keys,
+                tap,
                 button,
                 picture_changed,
                 release_all // what waited was dropped: nothing may stay pressed
@@ -503,6 +518,11 @@ namespace uxplay
         bool key_report_logged = false;
         // the user's fingers that are down, where they are on the phone's panel
         std::array<std::optional<std::pair<std::uint16_t, std::uint16_t>>, touch_contacts> down{};
+        // a touchpad drag in progress: where its finger is (picture units) and when it lifts
+        bool drag_active = false;
+        int drag_x = 0;
+        int drag_y = 0;
+        std::chrono::steady_clock::time_point drag_lift_at{};
 
         void report(remote_control_state reported, remote_control_problem problem, std::string detail)
         {
@@ -572,7 +592,10 @@ namespace uxplay
         [[nodiscard]] status send_touches(std::span<touch_point const> points);
         [[nodiscard]] status send_gesture(command const &gesture, std::chrono::milliseconds travel,
                                           std::chrono::milliseconds rest);
+        [[nodiscard]] status send_app_switcher();
+        [[nodiscard]] status send_drag(command const &move);
         [[nodiscard]] status send_keys(std::span<std::uint8_t const> usages);
+        [[nodiscard]] status send_tap(std::span<std::uint8_t const> usages);
         void press_button(phone_button button);
         void release_everything();
         [[nodiscard]] status handle(command const &next);
@@ -961,6 +984,100 @@ namespace uxplay
         return finger_at(1.0, false);
     }
 
+    status remote_control::state::send_app_switcher()
+    {
+        if (std::ranges::any_of(down, [](auto const &finger) { return finger.has_value(); }))
+        {
+            return {}; // not while the user holds a finger down
+        }
+        int const held = orientation; // one answer for the whole gesture
+        int const start_u = full_scale / 2;
+        int const start_v = full_scale;
+        int const end_v = std::clamp(
+            start_v - static_cast<int>(std::lround(app_switcher_fraction * full_scale)), 0, full_scale);
+        auto const finger_at = [&](double share, bool touching) -> status
+        {
+            auto const [x, y] = to_panel(held, start_u, start_v + static_cast<int>(std::lround((end_v - start_v) * share)));
+            contact const finger{gesture_finger, x, y, touching};
+            return send_report(*input, touch_screen_service, touch_report(std::span{&finger, 1}));
+        };
+        auto const began = std::chrono::steady_clock::now();
+        for (;;)
+        {
+            double const share = std::min(
+                1.0, std::chrono::duration<double>(std::chrono::steady_clock::now() - began) / app_switcher_travel);
+            if (status const sent = finger_at(share, true); !sent)
+            {
+                return sent;
+            }
+            if (share >= 1.0)
+            {
+                break;
+            }
+            if (!pause(app_switcher_step))
+            {
+                return finger_at(share, false); // asked to stop: the finger lifts where it is
+            }
+        }
+        // held still at the top: the phone keeps seeing the finger down
+        auto const held_began = std::chrono::steady_clock::now();
+        while (std::chrono::steady_clock::now() - held_began < app_switcher_hold)
+        {
+            if (status const sent = finger_at(1.0, true); !sent)
+            {
+                return sent;
+            }
+            if (!pause(app_switcher_step))
+            {
+                return finger_at(1.0, false);
+            }
+        }
+        return finger_at(1.0, false);
+    }
+
+    // A finger that stays down while the touchpad keeps sending movement; the
+    // serve loop lifts it when nothing came for drag_rest.
+    status remote_control::state::send_drag(command const &move)
+    {
+        if (std::ranges::any_of(down, [](auto const &finger) { return finger.has_value(); }))
+        {
+            return {}; // not while the user holds a finger down
+        }
+        if (drag_active && std::chrono::steady_clock::now() >= drag_lift_at)
+        {
+            auto const [x, y] = to_panel(orientation, drag_x, drag_y);
+            contact const finger{gesture_finger, x, y, false};
+            if (status const sent = send_report(*input, touch_screen_service, touch_report(std::span{&finger, 1}));
+                !sent)
+            {
+                return sent;
+            }
+            drag_active = false;
+        }
+        if (!drag_active)
+        {
+            drag_x = move.x;
+            drag_y = move.y;
+            drag_active = true;
+        }
+        drag_x = std::clamp(drag_x + move.delta_x, 0, full_scale);
+        drag_y = std::clamp(drag_y + move.delta_y, 0, full_scale);
+        auto const [x, y] = to_panel(orientation, drag_x, drag_y);
+        contact const finger{gesture_finger, x, y, true};
+        drag_lift_at = std::chrono::steady_clock::now() + drag_rest;
+        return send_report(*input, touch_screen_service, touch_report(std::span{&finger, 1}));
+    }
+
+    status remote_control::state::send_tap(std::span<std::uint8_t const> usages)
+    {
+        if (status const pressed = send_keys(usages); !pressed)
+        {
+            return pressed;
+        }
+        static_cast<void>(pause(tap_hold));
+        return send_keys({});
+    }
+
     status remote_control::state::send_keys(std::span<std::uint8_t const> usages)
     {
         if (keyboard_refused)
@@ -1055,6 +1172,13 @@ namespace uxplay
             static_cast<void>(
                 send_report(*input, touch_screen_service, touch_report(std::span{lifting}.first(count))));
         }
+        if (drag_active)
+        {
+            auto const [x, y] = to_panel(orientation, drag_x, drag_y);
+            contact const finger{gesture_finger, x, y, false};
+            static_cast<void>(send_report(*input, touch_screen_service, touch_report(std::span{&finger, 1})));
+            drag_active = false;
+        }
         if (keyboard_registered)
         {
             static_cast<void>(send_report(*input, keyboard, keyboard_report({})));
@@ -1072,8 +1196,14 @@ namespace uxplay
             return send_gesture(next, scroll_travel, scroll_rest);
         case command::kind::swipe:
             return send_gesture(next, swipe_travel, std::chrono::milliseconds::zero());
+        case command::kind::app_switcher:
+            return send_app_switcher();
+        case command::kind::drag:
+            return send_drag(next);
         case command::kind::keys:
             return send_keys(next.usages);
+        case command::kind::tap:
+            return send_tap(next.usages);
         case command::kind::button:
             press_button(next.button);
             return {};
@@ -1099,7 +1229,8 @@ namespace uxplay
             std::optional<command> next;
             {
                 std::unique_lock lock{mutex};
-                wake.wait_until(lock, next_question, [this] { return stopping || !queue.empty(); });
+                auto const wake_at = drag_active ? std::min(next_question, drag_lift_at) : next_question;
+                wake.wait_until(lock, wake_at, [this] { return stopping || !queue.empty(); });
                 if (stopping)
                 {
                     return std::nullopt;
@@ -1130,6 +1261,18 @@ namespace uxplay
                 return session_problem{remote_control_problem::connection_lost,
                                        std::format("the phone ended the connection to its {} service",
                                                    input->alive() ? "display" : "input")};
+            }
+            if (drag_active && std::chrono::steady_clock::now() >= drag_lift_at)
+            {
+                // the touchpad stopped: the finger lifts where it is
+                auto const [x, y] = to_panel(orientation, drag_x, drag_y);
+                contact const finger{gesture_finger, x, y, false};
+                if (status const sent = send_report(*input, touch_screen_service, touch_report(std::span{&finger, 1}));
+                    !sent)
+                {
+                    return session_problem{remote_control_problem::connection_lost, sent.error().describe()};
+                }
+                drag_active = false;
             }
             if (next)
             {
@@ -1333,10 +1476,44 @@ namespace uxplay
         impl->push(std::move(next));
     }
 
+    void remote_control::app_switcher()
+    {
+        command next;
+        next.type = command::kind::app_switcher;
+        impl->push(std::move(next));
+    }
+
+    void remote_control::drag(std::uint16_t x, std::uint16_t y, int delta_x, int delta_y)
+    {
+        if (delta_x == 0 && delta_y == 0)
+        {
+            return;
+        }
+        command next;
+        next.type = command::kind::drag;
+        next.x = x;
+        next.y = y;
+        next.delta_x = delta_x;
+        next.delta_y = delta_y;
+        impl->push(std::move(next));
+    }
+
     void remote_control::keys(std::span<std::uint8_t const> usages)
     {
         command next;
         next.type = command::kind::keys;
+        next.usages.assign(usages.begin(), usages.end());
+        impl->push(std::move(next));
+    }
+
+    void remote_control::tap(std::span<std::uint8_t const> usages)
+    {
+        if (usages.empty())
+        {
+            return;
+        }
+        command next;
+        next.type = command::kind::tap;
         next.usages.assign(usages.begin(), usages.end());
         impl->push(std::move(next));
     }

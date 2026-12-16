@@ -47,7 +47,8 @@ typedef enum native_media_event {
 typedef enum native_media_mode {
     NATIVE_MEDIA_MODE_QUALITY = 0,
     NATIVE_MEDIA_MODE_BALANCED = 1,
-    NATIVE_MEDIA_MODE_PERFORMANCE = 2
+    NATIVE_MEDIA_MODE_PERFORMANCE = 2,
+    NATIVE_MEDIA_MODE_LATENCY = 3
 } native_media_mode;
 
 typedef void (*native_media_log_callback)(int level, const char *message);

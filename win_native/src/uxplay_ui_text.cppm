@@ -56,6 +56,7 @@ export namespace uxplay
         mode_quality,
         mode_balanced,
         mode_performance,
+        mode_latency,
         start_with_windows,
         open_log,
         about,
@@ -87,6 +88,7 @@ export namespace uxplay
         mode_quality_text,
         mode_balanced_text,
         mode_performance_text,
+        mode_latency_text,
         mode_next_connection,
         // notifications: program
         ready_title,
@@ -119,6 +121,19 @@ export namespace uxplay
         control_needs_ios,
         control_failed_text,
         controlled, // {}: what the window shows (link and size)
+        phone_home,
+        app_switcher,
+        // files dropped on the picture, to the iPhone's photo library
+        drop_to_photos,
+        drop_unsupported,
+        drop_uploading, // {}: done, {}: total
+        drop_saved,     // {}: count
+        drop_failed,    // {}: reason
+        companion_missing_title,
+        companion_missing_text,
+        companion_guide_title,
+        companion_guide_text,
+        text_keyboard_hint,
         // update check: menu and notification
         check_for_updates,
         update_available,      // {}: the newer version
@@ -128,6 +143,7 @@ export namespace uxplay
         about_tab_overview,
         about_tab_this_pc,
         about_tab_components,
+        about_tab_companion,
         about_tagline,
         about_version, // {}: version, {}: release date
         about_licence, // {}: UxPlay core version

@@ -30,6 +30,9 @@ target_sources( phone_control
       src/uxplay_http_client.cppm
       src/uxplay_developer_image.cppm
       src/uxplay_remote_control.cppm
+      src/uxplay_house_arrest.cppm
+      src/uxplay_app_service.cppm
+      src/uxplay_text_channel.cppm
   PRIVATE
     src/uxplay_byte_stream.cpp
     src/uxplay_property_list.cpp
@@ -42,7 +45,10 @@ target_sources( phone_control
     src/uxplay_cryptex.cpp
     src/uxplay_http_client.cpp
     src/uxplay_developer_image.cpp
-    src/uxplay_remote_control.cpp )
+    src/uxplay_remote_control.cpp
+    src/uxplay_house_arrest.cpp
+    src/uxplay_app_service.cpp
+    src/uxplay_text_channel.cpp )
 target_compile_features( phone_control PUBLIC cxx_std_26 )
 set_target_properties( phone_control PROPERTIES CXX_MODULE_STD ON CXX_EXTENSIONS OFF )
 # libplist and OpenSSL are included by implementation units only

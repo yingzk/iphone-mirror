@@ -60,6 +60,7 @@ export namespace uxplay
         mode_quality,
         mode_balanced,
         mode_performance,
+        mode_latency,
         crop_off,       // show the whole picture
         crop_automatic, // cut black bars off automatically
         crop_select,    // frame the part to show with the mouse; handled by the window itself
@@ -111,16 +112,29 @@ export namespace uxplay
         // are fractions of the picture as it is shown now, (0, 0) top left.
         std::function<void(pointer_action action, double x, double y)> on_pointer;
         // the wheel turned over the picture, in notches: vertical > 0 is away
-        // from the user, horizontal > 0 to the right
-        std::function<void(double x, double y, double horizontal, double vertical)> on_wheel;
+        // from the user, horizontal > 0 to the right; fine: a precision
+        // touchpad (deltas smaller than a notch), which scrolls as a held finger
+        std::function<void(double x, double y, double horizontal, double vertical, bool fine)> on_wheel;
         // the middle button: the phone's Home
         std::function<void()> on_home_button;
+        // Ctrl+2 and the App Switcher button: the phone's recent apps
+        std::function<void()> on_app_switcher;
         // Page Up / Page Down / Alt + arrow: a flick around (x, y) - the
         // pointer's place on the picture, or its middle when the pointer is
         // elsewhere
         std::function<void(swipe_action action, double x, double y)> on_swipe;
         // the HID keyboard usages (page 7) held down now; empty: none
         std::function<void(std::span<std::uint8_t const> usages)> on_keys;
+        // press and release the HID keyboard usages quickly (Ctrl+3: Spotlight)
+        std::function<void(std::span<std::uint8_t const> usages)> on_tap;
+        // Text committed by the PC's input method (Ctrl+Space keeps working:
+        // the phone's own "next input source" is separate).  Sent to the phone
+        // as a whole; empty: nothing.
+        std::function<void(std::wstring_view text)> on_text;
+        // Files dropped on the picture (full paths, in the order dropped).
+        std::function<void(std::vector<std::wstring> const &paths)> on_files_dropped;
+        // a drag with files is over the picture; false: it left or was dropped
+        std::function<void(bool over)> on_drag_over;
     };
 
     // name of the window message a second start posts to the running instance

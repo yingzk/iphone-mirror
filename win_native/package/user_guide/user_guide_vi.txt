@@ -459,3 +459,11 @@ GPL-3.0-or-later. Chương trình có chứa FFmpeg (các thành phần LGPL-2.1
 OpenSSL (Apache-2.0), libplist (LGPL-2.1+), LLVM libc++ (Apache-2.0 WITH
 LLVM-exception) và winpthreads (MIT). Mã nguồn và toàn văn các giấy phép nằm
 trong thư mục “source” và “licenses”.
+
+14. Mới trong 1.13: điều khiển, tệp thả vào, chữ và độ trễ
+----------------------------------------------------------
+- Điều khiển tự bật khi iPhone cắm cáp; F8 tạm dừng và tiếp tục (thiết lập remote_control_auto, mặc định bật). Cửa sổ không có thanh tiêu đề và có dạng điện thoại. Đưa con trỏ lên mép trên để hiện thanh mỏng gồm Màn hình chính, Chuyển ứng dụng, ảnh chụp và menu; Ctrl+1 Màn hình chính, Ctrl+2 Chuyển ứng dụng, Ctrl+3 Spotlight. Cuộn bằng bàn di chuột chính xác kéo một ngón tay đang giữ; nhấp đúp chỉ bật/tắt toàn màn hình khi không điều khiển.
+- Thả ảnh và video (jpg, jpeg, png, heic, heif, gif, mp4, mov, m4v) vào cửa sổ để lưu vào thư viện ảnh iPhone.
+- Khi điều khiển, bộ gõ của máy tính vẫn hoạt động: chữ đã xác nhận (ví dụ Microsoft Pinyin) được nhập nguyên đoạn vào iPhone.
+- Cả hai cần ứng dụng đồng hành “MirrorDock Helper” trên iPhone (kèm bàn phím MirrorDock). Tải IPA chưa ký MirrorDockHelper-unsigned.ipa từ trang Releases, ký và cài bằng Sideloadly hoặc AltStore với Apple ID (tài khoản miễn phí phải ký lại mỗi 7 ngày), thêm “MirrorDock Keyboard” trong Cài đặt › Cài đặt chung › Bàn phím › Bàn phím › Thêm bàn phím mới và bật Cho phép truy cập đầy đủ, rồi cho phép truy cập Ảnh ở lần thả tệp đầu tiên.
+- Chế độ “Độ trễ thấp nhất” mới (-mode latency) theo độ dẫn trước của máy gửi đến -250 ms và ưu tiên hình mới nhất; màn hình từ 100 Hz trở lên quảng bá tối đa 120 Hz. Phiên điều khiển kết nối ngay khi cắm cáp.

@@ -352,6 +352,7 @@ namespace uxplay
         void layout_overview(float x, float width);
         void layout_this_pc(float x, float width);
         void layout_components(float x, float width);
+        void layout_companion(float x, float width);
 
         // ---- behaviour
         void take_model();
@@ -686,7 +687,7 @@ namespace uxplay
         y += add_text(chrome, ui_string(ui_text::about_tagline), text_style::body, tone::secondary, x, y, width) + 12.0F;
 
         constexpr std::array tabs{ui_text::about_tab_overview, ui_text::about_tab_this_pc,
-                                  ui_text::about_tab_components};
+                                  ui_text::about_tab_components, ui_text::about_tab_companion};
         float tab_x = x - 12.0F;
         for (std::size_t index = 0; index < tabs.size(); ++index)
         {
@@ -1155,6 +1156,24 @@ namespace uxplay
         content_height = y + 8.0F;
     }
 
+    // The companion app on the iPhone: what it does and how to install it.
+    void about_window::state::layout_companion(float x, float width)
+    {
+        float const inner_x = x + card_padding;
+        float const inner_width = width - 2.0F * card_padding;
+        float const y = 20.0F;
+        std::size_t const card = begin_card();
+        float line = y + 18.0F;
+        line += add_text(content, ui_string(ui_text::companion_guide_title), text_style::heading, tone::text, inner_x,
+                         line, inner_width) +
+                10.0F;
+        line += add_text(content, ui_string(ui_text::companion_guide_text), text_style::body, tone::secondary,
+                         inner_x, line, inner_width);
+        line += 18.0F;
+        end_card(card, x, y, width, line);
+        content_height = line + 12.0F + 24.0F;
+    }
+
     void about_window::state::layout_components(float x, float width)
     {
         float const inner_x = x + card_padding;
@@ -1352,6 +1371,9 @@ namespace uxplay
         case about_page::components:
             layout_components(x, width);
             break;
+        case about_page::companion:
+            layout_companion(x, width);
+            break;
         }
         scroll = std::clamp(scroll, 0.0F, largest_scroll());
         pressed = found_again(was_pressed);
@@ -1408,9 +1430,9 @@ namespace uxplay
         }
         page = next;
         scroll = 0.0F;
-        if (focused >= 3)
+        if (focused >= 4)
         {
-            focused = -1; // (the three pages' tabs are the first places; the focus may stay on them)
+            focused = -1; // (the pages' tabs are the first places; the focus may stay on them)
         }
         relayout();
     }
@@ -1518,7 +1540,7 @@ namespace uxplay
         switch (area.action)
         {
         case action_kind::page:
-            if (area.number >= 0 && area.number <= static_cast<int>(about_page::components))
+            if (area.number >= 0 && area.number <= static_cast<int>(about_page::companion))
             {
                 set_page(static_cast<about_page>(area.number));
             }
@@ -1893,7 +1915,7 @@ namespace uxplay
                 ShowWindow(shown, SW_RESTORE);
             }
             bring_to_front(shown, lparam != 0);
-            if (wparam <= static_cast<WPARAM>(about_page::components))
+            if (wparam <= static_cast<WPARAM>(about_page::companion))
             {
                 set_page(static_cast<about_page>(wparam));
             }
@@ -2095,7 +2117,7 @@ namespace uxplay
             case VK_TAB:
                 if (control)
                 {
-                    constexpr int pages = static_cast<int>(about_page::components) + 1;
+                    constexpr int pages = static_cast<int>(about_page::companion) + 1;
                     set_page(static_cast<about_page>((static_cast<int>(page) + (shift ? pages - 1 : 1)) % pages));
                 }
                 else

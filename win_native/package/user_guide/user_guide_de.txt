@@ -508,3 +508,11 @@ Windows-Medien-Engine (win_native) steht unter MIT und die Fernsteuerung
 libc++ (Apache-2.0 WITH LLVM-exception) und winpthreads (MIT). Der
 Quellcode und die vollständigen Lizenztexte liegen in den Ordnern „source“
 und „licenses“.
+
+14. Neu in 1.13: Steuerung, abgelegte Dateien, Text und Latenz
+--------------------------------------------------------------
+- Die Steuerung beginnt von selbst, sobald das iPhone am Kabel hängt; F8 pausiert und setzt fort (Einstellung remote_control_auto, standardmäßig an). Das Fenster hat keine Titelleiste und hat Telefonform. Fährt der Zeiger an die obere Kante, erscheint eine schmale Leiste mit Home, App-Umschalter, Screenshot und Menü; Ctrl+1 Home, Ctrl+2 App-Umschalter, Ctrl+3 Spotlight. Das Scrollen eines Präzisions-Touchpads zieht einen gehaltenen Finger; ein Doppelklick schaltet nur außerhalb der Steuerung in den Vollbildmodus.
+- Bilder und Videos (jpg, jpeg, png, heic, heif, gif, mp4, mov, m4v) auf das Fenster ziehen, um sie in der Fotomediathek des iPhones zu speichern.
+- Im Steuerungsmodus bleibt die Eingabemethode des PCs aktiv: bestätigter Text (etwa von Microsoft Pinyin) wird als Ganzes in das iPhone getippt.
+- Beides braucht die Begleit-App „MirrorDock Helper“ auf dem iPhone (mit der MirrorDock-Tastaturerweiterung). Laden Sie das unsignierte IPA MirrorDockHelper-unsigned.ipa von der Releases-Seite, signieren und installieren Sie es mit Sideloadly oder AltStore und Ihrer Apple ID (ein kostenloses Konto muss es alle 7 Tage neu signieren), fügen Sie „MirrorDock Keyboard“ unter Einstellungen › Allgemein › Tastatur › Tastaturen › Neue Tastatur hinzufügen mit „Vollständiger Zugriff“ hinzu und erlauben Sie beim ersten Ablegen einer Datei den Zugriff auf Fotos.
+- Der neue Modus „Geringste Latenz“ (-mode latency) folgt dem Vorsprung des Senders bis -250 ms und bevorzugt das neueste Bild; Displays mit 100 Hz oder mehr melden bis 120 Hz. Die Steuerungssitzung verbindet sich, sobald das Kabel angeschlossen ist.

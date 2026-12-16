@@ -53,6 +53,7 @@ namespace
     constexpr std::wstring_view setting_performance_mode = L"performance_mode";
     constexpr std::wstring_view setting_crop_mode = L"crop_mode"; // 0 off, 1 automatic
     constexpr std::wstring_view setting_remote_control = L"remote_control"; // 0 off, 1 wanted
+    constexpr std::wstring_view setting_remote_control_auto = L"remote_control_auto"; // 0 off, 1 on (default)
     // next to the log file: what remote control keeps of the Developer Disk Image
     constexpr wchar_t developer_image_folder[] = L"developer_disk_image";
     constexpr std::wstring_view setting_ready_hint_shown = L"ready_hint_shown";
@@ -230,6 +231,8 @@ namespace
             return uxplay::performance_mode::quality;
         case NATIVE_MEDIA_MODE_PERFORMANCE:
             return uxplay::performance_mode::performance;
+        case NATIVE_MEDIA_MODE_LATENCY:
+            return uxplay::performance_mode::latency;
         default:
             return uxplay::performance_mode::balanced;
         }
@@ -243,6 +246,8 @@ namespace
             return uxplay::ui_text::mode_quality;
         case uxplay::performance_mode::performance:
             return uxplay::ui_text::mode_performance;
+        case uxplay::performance_mode::latency:
+            return uxplay::ui_text::mode_latency;
         case uxplay::performance_mode::balanced:
             break;
         }
@@ -257,6 +262,8 @@ namespace
             return uxplay::ui_text::mode_quality_text;
         case uxplay::performance_mode::performance:
             return uxplay::ui_text::mode_performance_text;
+        case uxplay::performance_mode::latency:
+            return uxplay::ui_text::mode_latency_text;
         case uxplay::performance_mode::balanced:
             break;
         }
@@ -1111,6 +1118,9 @@ namespace
             case uxplay::tray_command::mode_performance:
                 apply_mode(uxplay::performance_mode::performance);
                 break;
+            case uxplay::tray_command::mode_latency:
+                apply_mode(uxplay::performance_mode::latency);
+                break;
             case uxplay::tray_command::crop_off:
                 apply_crop_mode(uxplay::crop_mode::off);
                 break;
@@ -1248,7 +1258,7 @@ extern "C" int native_media_start(const native_media_settings *settings)
     state.prefer_usb_link.store(load_prefer_usb_link());
     int const requested_mode = settings->performance_mode;
     uxplay::performance_mode const mode =
-        requested_mode >= NATIVE_MEDIA_MODE_QUALITY && requested_mode <= NATIVE_MEDIA_MODE_PERFORMANCE
+        requested_mode >= NATIVE_MEDIA_MODE_QUALITY && requested_mode <= NATIVE_MEDIA_MODE_LATENCY
             ? mode_from_number(requested_mode)
             : mode_from_number(static_cast<int>(uxplay::settings::stored_number(setting_performance_mode)
                                                     .value_or(NATIVE_MEDIA_MODE_BALANCED)));
@@ -1296,8 +1306,11 @@ extern "C" int native_media_start(const native_media_settings *settings)
             ? requested_crop == 1
             : uxplay::settings::stored_number(setting_crop_mode).value_or(0) == 1;
     engine_settings.crop = automatic_crop ? uxplay::crop_mode::automatic : uxplay::crop_mode::off;
-    // remote control of the phone: the last choice
-    state.remote_control.store(uxplay::settings::stored_number(setting_remote_control).value_or(0) == 1);
+    // remote control of the phone: on by default (auto), the user's last
+    // choice wins when there is one
+    bool const auto_control = uxplay::settings::stored_number(setting_remote_control_auto).value_or(1) == 1;
+    state.remote_control.store(
+        uxplay::settings::stored_number(setting_remote_control).value_or(auto_control ? 1U : 0U) == 1);
     engine_settings.remote_control = state.remote_control.load();
     if (!state.log_path.empty())
     {

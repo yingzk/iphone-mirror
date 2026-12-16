@@ -505,3 +505,11 @@ LGPL-2.1+), OpenSSL (Apache-2.0), libplist (LGPL-2.1+), LLVM libc++
 (Apache-2.0 WITH LLVM-exception) et winpthreads (MIT). Le code source et le
 texte intégral des licences se trouvent dans les dossiers « source » et
 « licenses ».
+
+14. Nouveautés de 1.13 : contrôle, fichiers déposés, texte et latence
+---------------------------------------------------------------------
+- Le contrôle démarre tout seul quand l’iPhone est branché par câble ; F8 met en pause ou reprend (réglage remote_control_auto, activé par défaut). La fenêtre n’a pas de barre de titre et a la forme d’un téléphone. Amenez le pointeur sur le bord supérieur pour faire apparaître une barre fine avec Accueil, Sélecteur d’apps, capture et menu ; Ctrl+1 Accueil, Ctrl+2 Sélecteur d’apps, Ctrl+3 Spotlight. Le défilement d’un pavé tactile de précision fait glisser un doigt maintenu ; le double-clic ne bascule en plein écran que hors du contrôle.
+- Déposez des images et des vidéos (jpg, jpeg, png, heic, heif, gif, mp4, mov, m4v) sur la fenêtre pour les enregistrer dans la photothèque de l’iPhone.
+- En mode contrôle, la méthode de saisie du PC reste active : le texte validé (par exemple avec Microsoft Pinyin) est saisi d’un bloc sur l’iPhone.
+- Les deux nécessitent l’app compagnon « MirrorDock Helper » sur l’iPhone (avec l’extension de clavier MirrorDock). Téléchargez l’IPA non signé MirrorDockHelper-unsigned.ipa depuis la page Releases, signez-le et installez-le avec Sideloadly ou AltStore et votre identifiant Apple (un compte gratuit doit le signer à nouveau tous les 7 jours), ajoutez « MirrorDock Keyboard » dans Réglages › Général › Clavier › Claviers › Ajouter un clavier avec Autoriser l’accès complet, et autorisez l’accès aux Photos au premier fichier déposé.
+- Le nouveau mode « Latence minimale » (-mode latency) suit l’avance de l’émetteur jusqu’à -250 ms et privilégie l’image la plus récente ; les écrans de 100 Hz ou plus annoncent jusqu’à 120 Hz. La session de contrôle se connecte dès que le câble est branché.

@@ -233,6 +233,17 @@ namespace uxplay
         plist_dict_set_item(as_plist(top), terminated_key.c_str(), as_plist(std::exchange(value.top, nullptr)));
     }
 
+    void property_list::set_text_array(std::string_view key, std::span<std::string const> values)
+    {
+        std::string const terminated_key{key};
+        plist_t array = plist_new_array();
+        for (std::string const &value : values)
+        {
+            plist_array_append_item(array, plist_new_string(value.c_str()));
+        }
+        plist_dict_set_item(as_plist(top), terminated_key.c_str(), array);
+    }
+
     outcome<std::vector<std::uint8_t>> property_list::to_binary() const
     {
         char *bytes = nullptr;

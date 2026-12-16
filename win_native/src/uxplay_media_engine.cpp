@@ -23,6 +23,12 @@ import uxplay_system_tuning;
 import uxplay_ui_text;
 import uxplay_crop_detector;
 import uxplay_remote_control;
+import uxplay_house_arrest;
+import uxplay_app_service;
+import uxplay_text_channel;
+import uxplay_lockdown;
+import uxplay_usbmux;
+import uxplay_property_list;
 import uxplay_screenshot;
 
 namespace uxplay
@@ -41,7 +47,9 @@ namespace uxplay
         // a skip.  Too few pictures in the window say nothing about their
         // late tail; the sound counts once this many packets were seen, with
         // this allowance for the scatter of their arrival.
-        constexpr std::int64_t longest_lead_ns = 150 * clock::ns_per_ms;
+        constexpr std::int64_t longest_lead_ns_default = 150 * clock::ns_per_ms;
+        // the lowest-latency mode lets the delay go this far below zero
+        constexpr std::int64_t longest_lead_latency_ns = 250 * clock::ns_per_ms;
         constexpr std::int64_t glide_step_ns = clock::ns_per_ms;
         constexpr std::size_t fewest_tail_pictures = 20;
         constexpr std::size_t fewest_sound_packets = 40;
@@ -159,12 +167,14 @@ namespace uxplay
         class presentation_timeline
         {
         public:
-            void configure_margins(std::int64_t video_margin, std::int64_t audio_floor, std::int64_t delay_limit)
+            void configure_margins(std::int64_t video_margin, std::int64_t audio_floor, std::int64_t delay_limit,
+                                   std::int64_t longest_lead)
             {
                 std::scoped_lock lock{mutex};
                 video_margin_ns = video_margin;
                 audio_floor_ns = audio_floor;
                 delay_limit_ns = std::max({delay_limit, audio_floor, minimum_delay_ns});
+                longest_lead_ns = longest_lead;
                 if (!observed)
                 {
                     current_delay.store(start_delay(), std::memory_order_relaxed);
@@ -300,6 +310,7 @@ namespace uxplay
             lateness_window audio;
             lateness_window history{history_pictures, history_span_ns};
             bool following = false; // the sender's lead is followed (follow_lead)
+            std::int64_t longest_lead_ns = longest_lead_ns_default;
             std::int64_t delay_limit_ns = maximum_delay_ns;
             bool observed = false; // a picture or a packet arrived since the last reset
             std::int64_t video_margin_ns = 12 * clock::ns_per_ms;
@@ -462,7 +473,18 @@ namespace uxplay
         remote_control_problem control_problem = remote_control_problem::none; // of the last failure
         bool control_hint_shown = false; // "you can control the iPhone now" was shown in this run
         int control_reconnects = 0;      // restarts in a row after the phone went away
+        std::chrono::steady_clock::time_point picture_shown_at{}; // when the shown picture first appeared
         std::thread control_thread;
+
+        // Text from the input method and dropped files are sent on a thread
+        // of their own: both talk to the phone and wait for it, and neither
+        // may hold up the window.
+        std::thread work_thread;
+        std::mutex work_mutex;
+        std::condition_variable work_wake;
+        std::deque<std::function<void()>> work_queue;
+        bool work_exit = false;
+        std::atomic<bool> text_hint_shown{false};
 
         // Screenshots are made on a thread of their own, one at a time: the
         // copy waits for the render thread, and the PNG takes a moment.
@@ -477,8 +499,16 @@ namespace uxplay
         void control_failed(remote_control_problem problem, std::string_view detail);
         [[nodiscard]] std::optional<touch_point> control_point(double x, double y, bool touching);
         void control_pointer(pointer_action action, double x, double y);
-        void control_wheel(double x, double y, double horizontal, double vertical);
+        void control_wheel(double x, double y, double horizontal, double vertical, bool fine);
         void control_swipe(swipe_action action, double x, double y);
+        void control_app_switcher();
+        void control_text(std::wstring_view text);
+        void control_files_dropped(std::vector<std::wstring> const &paths);
+        void control_drag_over(bool over);
+        void post_work(std::function<void()> task);
+        void work_loop();
+        void send_committed_text(std::wstring const &text);
+        void upload_dropped(std::vector<std::wstring> const &paths);
         void label_stream(presented_stream const &stream);
         void relabel_shown_stream();
 
@@ -595,9 +625,13 @@ namespace uxplay
         bool const before = control_ready.exchange(ready);
         if (before != ready)
         {
-            for (presentation_timeline &timeline : timelines)
+            // the lowest-latency mode follows the sender's lead all the time
+            if (mode.load() != performance_mode::latency)
             {
-                timeline.follow_lead(ready);
+                for (presentation_timeline &timeline : timelines)
+                {
+                    timeline.follow_lead(ready);
+                }
             }
             log::info("remote control: pictures and sound {} (the delay was {:.1f} ms)",
                       ready ? "are presented as early as they arrive in time from now on"
@@ -682,6 +716,17 @@ namespace uxplay
             control_connecting.store(false);
             window->set_remote_control(control_wanted.load(), true);
             log::info("remote control: ready ({})", reported.detail);
+            if (displayed_source.load() >= 0)
+            {
+                log::info("remote control: control was ready {} ms after the picture appeared",
+                          std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() -
+                                                                                picture_shown_at)
+                              .count());
+            }
+            else
+            {
+                log::info("remote control: control is ready before the picture appears (the session is pre-connected)");
+            }
             bool first_time = false;
             {
                 std::scoped_lock lock{control_mutex};
@@ -757,7 +802,10 @@ namespace uxplay
                 ended.reset();
                 lock.lock();
             }
-            if (!control_wanted.load() || displayed_source.load() < 0)
+            // Pre-connected: the session is set up as soon as control is
+            // wanted (the phone is on the cable), not when the first picture
+            // appears; then the picture is controllable at once.
+            if (!control_wanted.load())
             {
                 control_gave_up = false;
                 if (control)
@@ -851,7 +899,9 @@ namespace uxplay
 
     // The wheel: what is under the pointer is dragged along, like under a
     // finger (the wheel turned away from the user shows what is further up).
-    void media_engine::state::control_wheel(double x, double y, double horizontal, double vertical)
+    // A precision touchpad sends fractions of a notch: one held finger follows
+    // them and lifts shortly after they stop.
+    void media_engine::state::control_wheel(double x, double y, double horizontal, double vertical, bool fine)
     {
         std::optional<touch_point> const point = control_point(x, y, true);
         std::optional<presented_stream> current;
@@ -874,8 +924,265 @@ namespace uxplay
         std::scoped_lock lock{control_mutex};
         if (control)
         {
-            control->scroll(point->x, point->y, delta_x, delta_y);
+            if (fine)
+            {
+                control->drag(point->x, point->y, delta_x, delta_y);
+            }
+            else
+            {
+                control->scroll(point->x, point->y, delta_x, delta_y);
+            }
         }
+    }
+
+    void media_engine::state::control_app_switcher()
+    {
+        std::scoped_lock lock{control_mutex};
+        if (control)
+        {
+            control->app_switcher();
+        }
+    }
+
+    namespace
+    {
+        [[nodiscard]] std::wstring formatted(ui_text id, std::initializer_list<std::wstring_view> arguments)
+        {
+            std::vector<std::wstring_view> const list{arguments};
+            return ui_format(id, list);
+        }
+    }
+
+    void media_engine::state::post_work(std::function<void()> task)
+    {
+        {
+            std::scoped_lock lock{work_mutex};
+            work_queue.push_back(std::move(task));
+        }
+        work_wake.notify_one();
+    }
+
+    void media_engine::state::work_loop()
+    {
+        for (;;)
+        {
+            std::function<void()> task;
+            {
+                std::unique_lock lock{work_mutex};
+                work_wake.wait(lock, [this] { return work_exit || !work_queue.empty(); });
+                if (work_exit)
+                {
+                    return;
+                }
+                task = std::move(work_queue.front());
+                work_queue.pop_front();
+            }
+            task();
+        }
+    }
+
+    // Committed text from the PC's input method goes to the keyboard
+    // extension on the phone (uxplay_text_channel).  When the extension is
+    // not the keyboard in use the phone's port is closed: the hint to switch
+    // to the MirrorDock keyboard is shown once per run.
+    void media_engine::state::send_committed_text(std::wstring const &text)
+    {
+        std::string const utf8 = utf16_to_utf8(text);
+        if (utf8.empty())
+        {
+            return;
+        }
+        status const sent = send_text_command(text_command::insert, utf8);
+        if (!sent)
+        {
+            log::info("text: the keyboard extension on the phone did not take the text: {}",
+                      sent.error().describe());
+            if (!text_hint_shown.exchange(true))
+            {
+                window->notice(std::wstring{ui_string(ui_text::text_keyboard_hint)});
+            }
+            return;
+        }
+        log::info("text: {} character(s) sent to the phone", text.size());
+    }
+
+    void media_engine::state::control_text(std::wstring_view text)
+    {
+        std::wstring owned{text};
+        post_work([this, owned = std::move(owned)] { send_committed_text(owned); });
+    }
+
+    // Dropped pictures and videos: uploaded into the companion app's inbox
+    // through house_arrest (AFC), then the app is started; it imports them
+    // into the photo library and writes outbox/result.json, which is polled
+    // here.
+    void media_engine::state::upload_dropped(std::vector<std::wstring> const &paths)
+    {
+        namespace fs = std::filesystem;
+        struct accepted_file
+        {
+            fs::path path;
+            std::string name;
+        };
+        std::vector<accepted_file> accepted;
+        static constexpr std::wstring_view supported[] = {L".jpg", L".jpeg", L".png", L".heic",
+                                                          L".heif", L".gif", L".mp4", L".mov", L".m4v"};
+        for (std::wstring const &path : paths)
+        {
+            fs::path const file{path};
+            std::wstring extension = file.extension().wstring();
+            for (wchar_t &letter : extension)
+            {
+                letter = static_cast<wchar_t>(towlower(letter));
+            }
+            if (std::ranges::find(supported, std::wstring_view{extension}) == std::end(supported))
+            {
+                continue;
+            }
+            accepted.push_back({file, utf16_to_utf8(file.filename().wstring())});
+        }
+        if (accepted.empty())
+        {
+            window->notice(std::wstring{ui_string(ui_text::drop_unsupported)});
+            return;
+        }
+        log::info("drop: {} picture(s)/video(s) to save into the photo library", accepted.size());
+        auto const failed = [this](std::string const &reason)
+        {
+            log::info("drop: failed: {}", reason);
+            window->notice(formatted(ui_text::drop_failed, {utf8_to_utf16(reason)}));
+        };
+        outcome<bool> const installed = app_installed(companion_bundle_id);
+        if (!installed)
+        {
+            failed(installed.error().describe());
+            return;
+        }
+        if (!*installed)
+        {
+            window->notice(std::wstring{ui_string(ui_text::companion_missing_title)} + L" " +
+                           std::wstring{ui_string(ui_text::companion_missing_text)});
+            return;
+        }
+        outcome<usbmux_device> const phone = phone_on_cable();
+        if (!phone)
+        {
+            failed(phone.error().describe());
+            return;
+        }
+        outcome<std::unique_ptr<lockdown_session>> const lockdown = lockdown_session::open(*phone);
+        if (!lockdown)
+        {
+            failed(lockdown.error().describe());
+            return;
+        }
+        outcome<std::unique_ptr<afc_session>> const afc = afc_session::open(**lockdown, companion_bundle_id);
+        if (!afc)
+        {
+            failed(afc.error().describe());
+            return;
+        }
+        if (status const made = (*afc)->make_directory("inbox"); !made)
+        {
+            failed(made.error().describe());
+            return;
+        }
+        if (status const made = (*afc)->make_directory("outbox"); !made)
+        {
+            failed(made.error().describe());
+            return;
+        }
+        static_cast<void>((*afc)->remove_path("outbox/result.json"));
+        std::wstring const total = std::to_wstring(accepted.size());
+        for (std::size_t index = 0; index < accepted.size(); ++index)
+        {
+            window->notice(formatted(ui_text::drop_uploading, {std::to_wstring(index + 1), total}));
+            std::ifstream input{accepted[index].path, std::ios::binary | std::ios::ate};
+            if (!input)
+            {
+                failed(std::format("cannot read {}", accepted[index].name));
+                return;
+            }
+            std::streamsize const size = input.tellg();
+            if (size < 0 || size > 1024LL * 1024 * 1024)
+            {
+                failed(std::format("{} is too large or unreadable", accepted[index].name));
+                return;
+            }
+            std::vector<std::uint8_t> bytes(static_cast<std::size_t>(size));
+            input.seekg(0);
+            if (size > 0 && !input.read(reinterpret_cast<char *>(bytes.data()), size))
+            {
+                failed(std::format("cannot read {}", accepted[index].name));
+                return;
+            }
+            std::string const remote = std::format("inbox/{}_{}", index, accepted[index].name);
+            if (status const written = (*afc)->write_file(remote, bytes); !written)
+            {
+                failed(written.error().describe());
+                return;
+            }
+        }
+        if (status const launched = launch_app(companion_bundle_id); !launched)
+        {
+            failed(launched.error().describe());
+            return;
+        }
+        // the app imports the files and writes the result when it is done
+        bool done = false;
+        std::uint64_t saved = 0;
+        std::uint64_t failed_count = 0;
+        std::string error;
+        auto const deadline = std::chrono::steady_clock::now() + std::chrono::seconds{30};
+        while (std::chrono::steady_clock::now() < deadline)
+        {
+            std::this_thread::sleep_for(std::chrono::milliseconds{250});
+            outcome<std::vector<std::uint8_t>> const result = (*afc)->read_file("outbox/result.json");
+            if (!result)
+            {
+                continue;
+            }
+            std::string_view const json{reinterpret_cast<char const *>(result->data()), result->size()};
+            outcome<property_list> const parsed = property_list::parse_json(json);
+            if (!parsed)
+            {
+                continue;
+            }
+            property_node const root = parsed->root();
+            saved = root.item("saved").number().value_or(0);
+            failed_count = root.item("failed").number().value_or(0);
+            error = root.item("error").text().value_or("");
+            if (root.item("done").flag().value_or(false))
+            {
+                done = true;
+                break;
+            }
+        }
+        static_cast<void>((*afc)->remove_path("outbox/result.json"));
+        if (!done)
+        {
+            failed("the companion app did not answer in time");
+            return;
+        }
+        if (saved == 0)
+        {
+            failed(error.empty() ? (failed_count > 0 ? std::format("{} item(s) could not be saved", failed_count)
+                                                     : std::string{"the companion app saved nothing"})
+                                 : error);
+            return;
+        }
+        log::info("drop: saved {} item(s) into the photo library", saved);
+        window->notice(formatted(ui_text::drop_saved, {std::to_wstring(saved)}));
+    }
+
+    void media_engine::state::control_files_dropped(std::vector<std::wstring> const &paths)
+    {
+        post_work([this, paths] { upload_dropped(paths); });
+    }
+
+    void media_engine::state::control_drag_over(bool over)
+    {
+        window->notice(over ? std::wstring{ui_string(ui_text::drop_to_photos)} : std::wstring{});
     }
 
     // A flick from the keyboard: the finger travels through (x, y), half of
@@ -935,6 +1242,8 @@ namespace uxplay
         std::int64_t video_margin = refresh / 2 + 4 * clock::ns_per_ms;
         std::int64_t audio_floor = audio_latency + 12 * clock::ns_per_ms;
         std::int64_t delay_limit = standard_delay_limit_ns;
+        std::int64_t longest_lead = longest_lead_ns_default;
+        bool follow_lead = control_ready.load();
         switch (selected)
         {
         case performance_mode::quality:
@@ -947,13 +1256,21 @@ namespace uxplay
             video_margin = refresh / 2 + 2 * clock::ns_per_ms;
             audio_floor = audio_latency + 8 * clock::ns_per_ms;
             break;
+        case performance_mode::latency:
+            // as early as the pictures and sound arrive in time, all the time
+            video_margin = refresh / 2 + clock::ns_per_ms;
+            audio_floor = audio_latency + 4 * clock::ns_per_ms;
+            longest_lead = longest_lead_latency_ns;
+            follow_lead = true;
+            break;
         case performance_mode::balanced:
             break;
         }
         presentation_wait_limit_ns.store(delay_limit);
         for (presentation_timeline &timeline : timelines)
         {
-            timeline.configure_margins(video_margin, audio_floor, delay_limit);
+            timeline.configure_margins(video_margin, audio_floor, delay_limit, longest_lead);
+            timeline.follow_lead(follow_lead);
         }
         presenter->set_performance_mode(selected);
         window->set_performance_mode(selected);
@@ -987,6 +1304,14 @@ namespace uxplay
             return;
         }
         bool const became_shown = displayed_source.exchange(static_cast<int>(stream->source)) < 0;
+        if (became_shown)
+        {
+            picture_shown_at = std::chrono::steady_clock::now();
+            if (control_ready.load())
+            {
+                log::info("remote control: the picture appeared, control is ready already");
+            }
+        }
         system_tuning::set_session_active(true);
         bool const over_usb = airplay_over_usb.load();
         // the window follows the part of the picture that is shown
@@ -1523,11 +1848,12 @@ namespace uxplay
             // stream ended or paused ("-nc", connection lost, phone locked)
             // does not keep it awake.
             window->set_stream_active(video_session);
-            log::info("{} video {}x{}: {} units received, {} decoded in total ({}), {} decode failures, decoded "
-                      "min {:.1f} mean {:.1f} max {:.1f} ms after its timestamp | presented {} (+{}), dropped late "
-                      "+{} overflow +{} | lateness p50 {:.1f} p95 {:.1f} ms, queue peak {}, wake overshoot {:.1f} ms "
-                      "| mode {}",
+            log::info("{} video {}x{}: {} units received ({:.1f} fps), {} decoded in total ({}), {} decode failures, "
+                      "decoded min {:.1f} mean {:.1f} max {:.1f} ms after its timestamp | presented {} (+{}), dropped "
+                      "late +{} overflow +{} | lateness p50 {:.1f} p95 {:.1f} ms, queue peak {}, wake overshoot {:.1f} "
+                      "ms | mode {}",
                       media_source_name(source), interval.stream_width, interval.stream_height, video_received,
+                      static_cast<double>(video_received) * 1e9 / static_cast<double>(statistics_interval_ns),
                       video_decoded, video_hardware ? "hardware" : "software", video_failures,
                       static_cast<double>(lateness_minimum_ns) / 1e6, static_cast<double>(lateness_mean_ns) / 1e6,
                       static_cast<double>(lateness_maximum_ns) / 1e6,
@@ -1600,6 +1926,16 @@ namespace uxplay
         if (impl->screenshot_thread.joinable())
         {
             impl->screenshot_thread.join();
+        }
+        // queued text and drops stop with their thread
+        {
+            std::scoped_lock lock{impl->work_mutex};
+            impl->work_exit = true;
+        }
+        impl->work_wake.notify_all();
+        if (impl->work_thread.joinable())
+        {
+            impl->work_thread.join();
         }
         // the control session ends with its thread (its reports use the window)
         {
@@ -1748,9 +2084,9 @@ namespace uxplay
         {
             engine->control_pointer(action, x, y);
         };
-        window_events.on_wheel = [engine](double x, double y, double horizontal, double vertical)
+        window_events.on_wheel = [engine](double x, double y, double horizontal, double vertical, bool fine)
         {
-            engine->control_wheel(x, y, horizontal, vertical);
+            engine->control_wheel(x, y, horizontal, vertical, fine);
         };
         window_events.on_keys = [engine](std::span<std::uint8_t const> usages)
         {
@@ -1758,6 +2094,14 @@ namespace uxplay
             if (engine->control)
             {
                 engine->control->keys(usages);
+            }
+        };
+        window_events.on_tap = [engine](std::span<std::uint8_t const> usages)
+        {
+            std::scoped_lock lock{engine->control_mutex};
+            if (engine->control)
+            {
+                engine->control->tap(usages);
             }
         };
         window_events.on_swipe = [engine](swipe_action action, double x, double y)
@@ -1771,6 +2115,22 @@ namespace uxplay
             {
                 engine->control->press(phone_button::home);
             }
+        };
+        window_events.on_app_switcher = [engine]
+        {
+            engine->control_app_switcher();
+        };
+        window_events.on_text = [engine](std::wstring_view text)
+        {
+            engine->control_text(text);
+        };
+        window_events.on_files_dropped = [engine](std::vector<std::wstring> const &paths)
+        {
+            engine->control_files_dropped(paths);
+        };
+        window_events.on_drag_over = [engine](bool over)
+        {
+            engine->control_drag_over(over);
         };
         window_events.on_second_launch = [engine]
         {
@@ -1865,9 +2225,17 @@ namespace uxplay
         }};
         created->control_wanted.store(created->settings.remote_control);
         created->window->set_remote_control(created->settings.remote_control, false);
+        {
+            std::scoped_lock lock{created->control_mutex};
+            created->control_check = true; // connect right away when control is wanted
+        }
         created->control_thread = std::thread{[engine]
         {
             engine->control_loop();
+        }};
+        created->work_thread = std::thread{[engine]
+        {
+            engine->work_loop();
         }};
         return std::unique_ptr<media_engine>{new media_engine{std::move(created)}};
     }

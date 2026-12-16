@@ -9,6 +9,8 @@ module;
 #include <shellapi.h>
 #include <windowsx.h>
 #include <imm.h>
+#include <ole2.h>
+#include <oleidl.h>
 
 #include "uxplay_version.h"
 
@@ -67,6 +69,7 @@ namespace uxplay
         // shows on any picture.
         constexpr wchar_t const *frame_light_class_name = L"uxplay_native_frame_light";
         constexpr wchar_t const *frame_dark_class_name = L"uxplay_native_frame_dark";
+        constexpr wchar_t const *dim_class_name = L"uxplay_native_dim";
         constexpr int frame_light_thickness = 2; // 96-DPI pixels
         constexpr int frame_dark_thickness = 1;
         // a frame smaller than this (96-DPI pixels), or than this share of the
@@ -93,6 +96,7 @@ namespace uxplay
             menu_mode_quality,
             menu_mode_balanced,
             menu_mode_performance,
+            menu_mode_latency,
             menu_crop_off,
             menu_crop_automatic,
             menu_crop_select,
@@ -122,7 +126,9 @@ namespace uxplay
         using settings::stored_number;
 
         // Dark caption and border, like a media player (Windows 10 20H1+ /
-        // Windows 11); older systems keep the default frame.
+        // Windows 11); older systems keep the default frame.  The window is
+        // shaped like the phone: no title bar, rounded corners and a shadow
+        // (DWM; ignored on systems that do not know the attributes).
         void use_dark_frame(HWND window)
         {
             BOOL const dark = TRUE;
@@ -137,7 +143,149 @@ namespace uxplay
             constexpr DWORD caption_color = 35; // DWMWA_CAPTION_COLOR (Windows 11)
             DwmSetWindowAttribute(window, caption_color, &black, sizeof(black));
             DwmSetWindowAttribute(window, border_color, &black, sizeof(black));
+            DWORD const round_corners = 2; // DWMWCP_ROUND
+            constexpr DWORD window_corner_preference = 33; // DWMWA_WINDOW_CORNER_PREFERENCE
+            DwmSetWindowAttribute(window, window_corner_preference, &round_corners, sizeof(round_corners));
+            MARGINS shadow{0, 0, 0, 1}; // a popup gets a shadow from DWM this way
+            DwmExtendFrameIntoClientArea(window, &shadow);
         }
+
+        // A file drag over the picture (IDropTarget): only file lists are
+        // taken; what the files are is decided where they are handled.
+        class drop_target final : public IDropTarget
+        {
+        public:
+            using drop_callback = std::function<void(std::vector<std::wstring> const &)>;
+            using over_callback = std::function<void(bool)>;
+
+            drop_target(drop_callback on_drop, over_callback on_over)
+                : on_drop_{std::move(on_drop)},
+                  on_over_{std::move(on_over)}
+            {
+            }
+
+            HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id, void **out) override
+            {
+                if (out == nullptr)
+                {
+                    return E_POINTER;
+                }
+                if (id == IID_IUnknown || id == IID_IDropTarget)
+                {
+                    *out = static_cast<IDropTarget *>(this);
+                    AddRef();
+                    return S_OK;
+                }
+                *out = nullptr;
+                return E_NOINTERFACE;
+            }
+
+            ULONG STDMETHODCALLTYPE AddRef() override
+            {
+                return ++references_;
+            }
+
+            ULONG STDMETHODCALLTYPE Release() override
+            {
+                ULONG const left = --references_;
+                if (left == 0)
+                {
+                    delete this;
+                }
+                return left;
+            }
+
+            HRESULT STDMETHODCALLTYPE DragEnter(IDataObject *data, DWORD, POINTL, DWORD *effect) override
+            {
+                bool const files = has_files(data);
+                if (files && on_over_)
+                {
+                    on_over_(true);
+                }
+                *effect = files ? DROPEFFECT_COPY : DROPEFFECT_NONE;
+                return S_OK;
+            }
+
+            HRESULT STDMETHODCALLTYPE DragOver(DWORD, POINTL, DWORD *effect) override
+            {
+                *effect = DROPEFFECT_COPY;
+                return S_OK;
+            }
+
+            HRESULT STDMETHODCALLTYPE DragLeave() override
+            {
+                if (on_over_)
+                {
+                    on_over_(false);
+                }
+                return S_OK;
+            }
+
+            HRESULT STDMETHODCALLTYPE Drop(IDataObject *data, DWORD, POINTL, DWORD *effect) override
+            {
+                std::vector<std::wstring> paths;
+                bool const read = read_paths(data, paths);
+                *effect = read ? DROPEFFECT_COPY : DROPEFFECT_NONE;
+                if (on_over_)
+                {
+                    on_over_(false);
+                }
+                if (read && on_drop_)
+                {
+                    on_drop_(paths);
+                }
+                return S_OK;
+            }
+
+        private:
+            static bool has_files(IDataObject *data)
+            {
+                if (data == nullptr)
+                {
+                    return false;
+                }
+                FORMATETC format{CF_HDROP, nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL};
+                return data->QueryGetData(&format) == S_OK;
+            }
+
+            static bool read_paths(IDataObject *data, std::vector<std::wstring> &paths)
+            {
+                if (data == nullptr)
+                {
+                    return false;
+                }
+                FORMATETC format{CF_HDROP, nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL};
+                STGMEDIUM medium{};
+                if (FAILED(data->GetData(&format, &medium)))
+                {
+                    return false;
+                }
+                HDROP const drop = static_cast<HDROP>(GlobalLock(medium.hGlobal));
+                if (drop != nullptr)
+                {
+                    UINT const count = DragQueryFileW(drop, 0xFFFFFFFFU, nullptr, 0);
+                    for (UINT index = 0; index < count; ++index)
+                    {
+                        UINT const length = DragQueryFileW(drop, index, nullptr, 0);
+                        if (length == 0)
+                        {
+                            continue;
+                        }
+                        std::wstring path(length + 1, L'\0');
+                        DragQueryFileW(drop, index, path.data(), length + 1);
+                        path.resize(length);
+                        paths.push_back(std::move(path));
+                    }
+                    GlobalUnlock(medium.hGlobal);
+                }
+                ReleaseStgMedium(&medium);
+                return !paths.empty();
+            }
+
+            std::atomic<ULONG> references_{1};
+            drop_callback on_drop_;
+            over_callback on_over_;
+        };
 
         template <std::size_t size>
         void copy_text(wchar_t (&destination)[size], std::wstring_view text)
@@ -200,6 +348,12 @@ namespace uxplay
         std::wstring stream_transport; // guarded by text_mutex
         std::wstring stream_detail;    // guarded by text_mutex
         std::unique_ptr<video_overlay> overlay; // UI thread only
+        IDropTarget *drop = nullptr;            // UI thread only (OLE keeps it until RevokeDragDrop)
+        bool ole_initialized = false;
+        // a translucent dark window over the picture while the phone is
+        // controlled and another window has the keys (UI thread only)
+        HWND dim_window = nullptr;
+        bool window_active = true;
         POINT last_pointer{LONG_MIN, LONG_MIN};
         bool fullscreen_wanted = false; // "-fs", then whatever the user last chose
         bool shown_once = false;
@@ -234,7 +388,6 @@ namespace uxplay
         bool pointer_pressed = false;           // the left button is a finger on the phone
         std::pair<double, double> pointer_position{}; // where it was last, as fractions of the picture
         std::vector<std::uint8_t> held_keys;    // HID usages down on the phone
-        bool input_method_detached = false;     // the IME of this PC is kept out while keys go to the phone
         // the Esc press that is down now was the window's (it left full screen
         // or cancelled a frame): its auto-repeat and its release are not keys
         // for the phone
@@ -245,6 +398,9 @@ namespace uxplay
         void apply_remote_control();
         void release_remote_input();
         [[nodiscard]] bool control_key(bool pressed, WPARAM key, LPARAM details);
+        [[nodiscard]] bool ime_active(bool &composing) const;
+        void update_dim();
+        void destroy_dim();
 
         [[nodiscard]] RECT picture_rectangle() const;
         void begin_framing();
@@ -452,16 +608,60 @@ namespace uxplay
         {
             release_remote_input();
         }
-        else if (overlay)
+        if (overlay)
         {
-            overlay->hide(); // it would cover the bottom of the phone's screen
+            overlay->hide(); // the top bar appears when the pointer comes near the top
         }
-        // Keys go to the phone as keys: the input method of this PC must not
-        // compose text from them as well (the phone has its own).
-        if (ready != input_method_detached)
+        refresh_overlay();
+        update_dim();
+    }
+
+    // The input method of this PC is on (Chinese, Japanese, ...) and may be
+    // composing text right now.  Then printable keys belong to it, and the
+    // text it commits goes to the phone as a whole (on_text).
+    bool video_window::state::ime_active(bool &composing) const
+    {
+        composing = false;
+        HIMC const context = ImmGetContext(window);
+        if (context == nullptr)
         {
-            ImmAssociateContextEx(window, nullptr, ready ? 0 : IACE_DEFAULT);
-            input_method_detached = ready;
+            return false;
+        }
+        bool const open = ImmGetOpenStatus(context) != FALSE;
+        LONG const length = open ? ImmGetCompositionStringW(context, GCS_COMPSTR, nullptr, 0) : 0;
+        ImmReleaseContext(window, context);
+        composing = length > 0;
+        return open;
+    }
+
+    // A slight darkening of the picture while the phone is controlled and
+    // another window has the keys: input goes nowhere then.
+    void video_window::state::update_dim()
+    {
+        if (dim_window == nullptr)
+        {
+            return;
+        }
+        bool const show = is_visible.load() && controlling() && !window_active;
+        if (!show)
+        {
+            ShowWindow(dim_window, SW_HIDE);
+            return;
+        }
+        RECT client{};
+        GetClientRect(window, &client);
+        POINT origin{0, 0};
+        ClientToScreen(window, &origin);
+        SetWindowPos(dim_window, nullptr, origin.x, origin.y, client.right, client.bottom,
+                     SWP_NOACTIVATE | SWP_NOZORDER | SWP_SHOWWINDOW);
+    }
+
+    void video_window::state::destroy_dim()
+    {
+        if (dim_window != nullptr)
+        {
+            DestroyWindow(dim_window);
+            dim_window = nullptr;
         }
     }
 
@@ -519,6 +719,30 @@ namespace uxplay
             (alt_down && (key == VK_RETURN || key == VK_F4 || key == VK_SPACE)))
         {
             return false; // the window's own keys
+        }
+        // Ctrl + 1 / 2 / 3 (Command on the phone): Home, App Switcher, Spotlight
+        if (pressed && (details & (1 << 30)) == 0 && (GetKeyState(VK_CONTROL) < 0) &&
+            (key == '1' || key == '2' || key == '3'))
+        {
+            if (!held_keys.empty())
+            {
+                held_keys.clear();
+                send_held();
+            }
+            if (key == '1' && !detached && callbacks.on_home_button)
+            {
+                callbacks.on_home_button();
+            }
+            else if (key == '2' && !detached && callbacks.on_app_switcher)
+            {
+                callbacks.on_app_switcher();
+            }
+            else if (key == '3' && !detached && callbacks.on_tap)
+            {
+                std::array<std::uint8_t, 2> const command_space{0xE3, 0x2C}; // Command + Space
+                callbacks.on_tap(command_space);
+            }
+            return true;
         }
         // Page Up / Page Down and Alt + arrow flick the screen instead of
         // being sent as keys (few apps on a phone act on those keys)
@@ -785,7 +1009,10 @@ namespace uxplay
                               work_height * largest_fraction / video_height});
             RECT client{0, 0, static_cast<LONG>(std::lround(video_width * scale)),
                         static_cast<LONG>(std::lround(video_height * scale))};
-            AdjustWindowRectExForDpi(&client, style, FALSE, 0, dpi);
+            if ((style & WS_CAPTION) == WS_CAPTION)
+            {
+                AdjustWindowRectExForDpi(&client, style, FALSE, 0, dpi);
+            }
             int const outer_width = client.right - client.left;
             int const outer_height = client.bottom - client.top;
             int const left =
@@ -813,7 +1040,11 @@ namespace uxplay
         }
         UINT const dpi = GetDpiForWindow(window);
         RECT frame{};
-        AdjustWindowRectExForDpi(&frame, static_cast<DWORD>(GetWindowLongPtrW(window, GWL_STYLE)), FALSE, 0, dpi);
+        DWORD const style = static_cast<DWORD>(GetWindowLongPtrW(window, GWL_STYLE));
+        if ((style & WS_CAPTION) == WS_CAPTION)
+        {
+            AdjustWindowRectExForDpi(&frame, style, FALSE, 0, dpi);
+        }
         int const frame_width = frame.right - frame.left;
         int const frame_height = frame.bottom - frame.top;
         double const aspect = static_cast<double>(video_width) / video_height;
@@ -1065,10 +1296,12 @@ namespace uxplay
         item(menu_mode_quality, ui_text::mode_quality);
         item(menu_mode_balanced, ui_text::mode_balanced);
         item(menu_mode_performance, ui_text::mode_performance);
+        item(menu_mode_latency, ui_text::mode_latency);
         performance_mode const current_mode = mode.load();
-        CheckMenuRadioItem(menu, menu_mode_quality, menu_mode_performance,
+        CheckMenuRadioItem(menu, menu_mode_quality, menu_mode_latency,
                            current_mode == performance_mode::quality       ? menu_mode_quality
                            : current_mode == performance_mode::performance ? menu_mode_performance
+                           : current_mode == performance_mode::latency     ? menu_mode_latency
                                                                            : menu_mode_balanced,
                            MF_BYCOMMAND);
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
@@ -1135,6 +1368,9 @@ namespace uxplay
             break;
         case menu_mode_performance:
             tray(tray_command::mode_performance);
+            break;
+        case menu_mode_latency:
+            tray(tray_command::mode_latency);
             break;
         case menu_crop_off:
             tray(tray_command::crop_off);
@@ -1225,6 +1461,7 @@ namespace uxplay
         model.muted = muted.load();
         model.offer_data_guard = data_guard_offer.load();
         model.offer_enable_adapter = enable_adapter_offer.load();
+        model.phone_mode = controlling();
         overlay->set_model(std::move(model));
     }
 
@@ -1259,6 +1496,18 @@ namespace uxplay
             break;
         case overlay_command::open_menu:
             show_tray_menu();
+            break;
+        case overlay_command::phone_home:
+            if (!detached && callbacks.on_home_button)
+            {
+                callbacks.on_home_button();
+            }
+            break;
+        case overlay_command::app_switcher:
+            if (!detached && callbacks.on_app_switcher)
+            {
+                callbacks.on_app_switcher();
+            }
             break;
         }
     }
@@ -1366,6 +1615,7 @@ namespace uxplay
                 ShowWindow(window, SW_HIDE);
                 is_visible.store(false);
                 apply_keep_awake();
+                update_dim();
             }
             return 0;
         case message_keep_awake:
@@ -1382,11 +1632,73 @@ namespace uxplay
         case message_remote_control:
             apply_remote_control();
             return 0;
+        case WM_ACTIVATE:
+            window_active = LOWORD(wparam) != WA_INACTIVE;
+            update_dim();
+            break;
         case WM_KILLFOCUS:
             // another window gets the keys: none stays down on the phone
             release_remote_input();
             escape_taken = false; // its release goes elsewhere
+            window_active = false;
+            update_dim();
             break;
+        case WM_NCCALCSIZE:
+            // the picture fills the whole window: no frame is taken out of it
+            if (wparam != FALSE && !IsZoomed(window))
+            {
+                return 0;
+            }
+            break;
+        case WM_NCHITTEST:
+        {
+            if (is_fullscreen.load() || framing)
+            {
+                break;
+            }
+            POINT cursor{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
+            ScreenToClient(window, &cursor);
+            RECT client{};
+            GetClientRect(window, &client);
+            int const edge = std::max(6, MulDiv(8, static_cast<int>(GetDpiForWindow(window)), 96));
+            bool const left = cursor.x < edge;
+            bool const right = cursor.x >= client.right - edge;
+            bool const top = cursor.y < edge;
+            bool const bottom = cursor.y >= client.bottom - edge;
+            if (top && left)
+            {
+                return HTTOPLEFT;
+            }
+            if (top && right)
+            {
+                return HTTOPRIGHT;
+            }
+            if (bottom && left)
+            {
+                return HTBOTTOMLEFT;
+            }
+            if (bottom && right)
+            {
+                return HTBOTTOMRIGHT;
+            }
+            if (left)
+            {
+                return HTLEFT;
+            }
+            if (right)
+            {
+                return HTRIGHT;
+            }
+            if (top)
+            {
+                return HTTOP;
+            }
+            if (bottom)
+            {
+                return HTBOTTOM;
+            }
+            return HTCLIENT;
+        }
         case message_title:
         {
             std::wstring title;
@@ -1481,6 +1793,13 @@ namespace uxplay
             }
         case message_quit:
             KillTimer(window, cursor_timer_id);
+            if (drop != nullptr)
+            {
+                RevokeDragDrop(window);
+                drop->Release();
+                drop = nullptr;
+            }
+            destroy_dim();
             overlay.reset(); // owned popup: destroy before the owner
             remove_tray_icon();
             if (device_notification != nullptr)
@@ -1490,6 +1809,11 @@ namespace uxplay
             }
             SetThreadExecutionState(ES_CONTINUOUS);
             DestroyWindow(window);
+            if (ole_initialized)
+            {
+                OleUninitialize();
+                ole_initialized = false;
+            }
             return 0;
         case WM_QUERYENDSESSION:
             return TRUE;
@@ -1551,20 +1875,15 @@ namespace uxplay
             return 0;
         }
         case WM_LBUTTONDBLCLK:
-            // A double-click switches full screen on and off, also while the
-            // phone is controlled: the window's own command comes before the
-            // phone's input.  (The first click of the pair went to the phone
-            // as a tap when it happened; this second one does not, and
-            // neither does its release.)  With Alt held the pair belongs to
-            // the phone: a double tap.
-            if (!framing && !(controlling() && GetKeyState(VK_MENU) < 0))
+            // A double-click switches full screen on and off while the window
+            // is not controlling the phone.  While it is, both clicks are the
+            // phone's (a double tap); full screen is F11 (or F, or Alt+Enter).
+            if (!framing && !controlling())
             {
                 log::debug("window: double-click, full screen {}", is_fullscreen.load() ? "off" : "on");
                 set_fullscreen(!is_fullscreen.load());
                 return 0;
             }
-            // while framing, and for Alt + double-click on the controlled
-            // phone, the second press is a press like any other
             [[fallthrough]];
         case WM_LBUTTONDOWN:
             if (framing)
@@ -1621,13 +1940,15 @@ namespace uxplay
                 if (auto const position = picture_fraction(pointer, false);
                     position && !pointer_pressed && !detached && callbacks.on_wheel)
                 {
-                    double const notches = static_cast<double>(GET_WHEEL_DELTA_WPARAM(wparam)) / WHEEL_DELTA;
+                    int const raw = GET_WHEEL_DELTA_WPARAM(wparam);
+                    double const notches = static_cast<double>(raw) / WHEEL_DELTA;
+                    bool const fine = raw != 0 && (raw % WHEEL_DELTA) != 0;
                     // a tilting wheel, or Shift with the wheel, scrolls sideways
                     bool const sideways =
                         message == WM_MOUSEHWHEEL || (GET_KEYSTATE_WPARAM(wparam) & MK_SHIFT) != 0;
                     callbacks.on_wheel(position->first, position->second,
                                        sideways ? (message == WM_MOUSEHWHEEL ? notches : -notches) : 0.0,
-                                       sideways ? 0.0 : notches);
+                                       sideways ? 0.0 : notches, fine);
                 }
                 return 0;
             }
@@ -1689,6 +2010,30 @@ namespace uxplay
                 return 0;
             }
             break;
+        case WM_IME_COMPOSITION:
+            // Text committed by the PC's input method goes to the phone as a
+            // whole (the companion keyboard inserts it).
+            if (controlling() && (lparam & GCS_RESULTSTR) != 0)
+            {
+                HIMC const context = ImmGetContext(window);
+                if (context != nullptr)
+                {
+                    LONG const bytes = ImmGetCompositionStringW(context, GCS_RESULTSTR, nullptr, 0);
+                    if (bytes > 0)
+                    {
+                        std::wstring text(static_cast<std::size_t>(bytes / static_cast<LONG>(sizeof(wchar_t))),
+                                          L'\0');
+                        ImmGetCompositionStringW(context, GCS_RESULTSTR, text.data(), bytes);
+                        if (!detached && callbacks.on_text && !text.empty())
+                        {
+                            callbacks.on_text(text);
+                        }
+                    }
+                    ImmReleaseContext(window, context);
+                }
+                return 0;
+            }
+            break;
         case WM_CHAR:
         case WM_SYSDEADCHAR:
         case WM_DEADCHAR:
@@ -1740,6 +2085,26 @@ namespace uxplay
                     tray(tray_command::save_screenshot);
                 }
                 return 0;
+            }
+            if (controlling())
+            {
+                // With the PC's input method on (Chinese, Japanese, ...) the
+                // keys that compose text belong to it; the committed text
+                // arrives in WM_IME_COMPOSITION.  Shortcuts (Ctrl/Alt held)
+                // and keys that are not text still go to the phone.
+                bool composing = false;
+                bool const ime = ime_active(composing);
+                bool const shortcut = (GetKeyState(VK_CONTROL) < 0) || (lparam & (1 << 29)) != 0;
+                auto const text_key = [](WPARAM key)
+                {
+                    return key == VK_SPACE || (key >= '0' && key <= '9') || (key >= 'A' && key <= 'Z') ||
+                           (key >= VK_OEM_1 && key <= VK_OEM_3) || (key >= VK_OEM_4 && key <= VK_OEM_8) ||
+                           (key >= VK_NUMPAD0 && key <= VK_DIVIDE);
+                };
+                if (ime && !shortcut && (composing || text_key(wparam)))
+                {
+                    break; // to the input method (DefWindowProc)
+                }
             }
             if (controlling() && control_key(true, wparam, lparam))
             {
@@ -1831,9 +2196,19 @@ namespace uxplay
             }
             last_pointer = pointer;
             show_cursor_again();
-            if (overlay && !controlling())
+            if (overlay)
             {
-                overlay->activity();
+                bool show_bar = !controlling();
+                if (!show_bar)
+                {
+                    POINT at = pointer;
+                    ScreenToClient(window, &at);
+                    show_bar = at.y < MulDiv(120, static_cast<int>(GetDpiForWindow(window)), 96);
+                }
+                if (show_bar)
+                {
+                    overlay->activity();
+                }
             }
             if (is_fullscreen.load())
             {
@@ -1977,10 +2352,21 @@ namespace uxplay
             edge_class.hbrBackground = static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH));
             edge_class.lpszClassName = frame_dark_class_name;
             RegisterClassExW(&edge_class);
+            // the darkening over the picture while another window has the keys
+            WNDCLASSEXW dim_class{};
+            dim_class.cbSize = sizeof(dim_class);
+            dim_class.lpfnWndProc = DefWindowProcW;
+            dim_class.hInstance = instance;
+            dim_class.hbrBackground = static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH));
+            dim_class.lpszClassName = dim_class_name;
+            RegisterClassExW(&dim_class);
 
-            HWND const window = CreateWindowExW(0, window_class_name, title.c_str(), WS_OVERLAPPEDWINDOW,
-                                                CW_USEDEFAULT, CW_USEDEFAULT, 960, 540, nullptr, nullptr, instance,
-                                                shared);
+            // No title bar: the window is shaped like the phone.  WS_THICKFRAME
+            // keeps resizing and snapping; the frame itself is cut off again
+            // in WM_NCCALCSIZE.
+            constexpr DWORD window_style = WS_POPUP | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX;
+            HWND const window = CreateWindowExW(0, window_class_name, title.c_str(), window_style, CW_USEDEFAULT,
+                                                CW_USEDEFAULT, 960, 540, nullptr, nullptr, instance, shared);
             if (window == nullptr)
             {
                 ready.set_value(std::unexpected(make_win32_failure("CreateWindowExW", GetLastError())));
@@ -1988,6 +2374,45 @@ namespace uxplay
             }
             shared->window = window;
             use_dark_frame(window);
+            shared->dim_window = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
+                                                 dim_class_name, L"", WS_POPUP, 0, 0, 0, 0, window, nullptr, instance,
+                                                 nullptr);
+            if (shared->dim_window != nullptr)
+            {
+                SetLayeredWindowAttributes(shared->dim_window, 0, 44, LWA_ALPHA);
+            }
+            // file drags onto the picture (IDropTarget)
+            if (SUCCEEDED(OleInitialize(nullptr)))
+            {
+                shared->ole_initialized = true;
+            }
+            if (shared->ole_initialized)
+            {
+                auto *target = new drop_target(
+                    [shared](std::vector<std::wstring> const &paths)
+                    {
+                        if (!shared->detached && shared->callbacks.on_files_dropped)
+                        {
+                            shared->callbacks.on_files_dropped(paths);
+                        }
+                    },
+                    [shared](bool over)
+                    {
+                        if (!shared->detached && shared->callbacks.on_drag_over)
+                        {
+                            shared->callbacks.on_drag_over(over);
+                        }
+                    });
+                if (RegisterDragDrop(window, target) == S_OK)
+                {
+                    shared->drop = target;
+                }
+                else
+                {
+                    target->Release();
+                    log::warning("window: dropping files is unavailable");
+                }
+            }
             shared->load_window_memory();
             shared->taskbar_created_message = RegisterWindowMessageW(L"TaskbarCreated");
             shared->second_launch_message = RegisterWindowMessageW(second_launch_message_name);

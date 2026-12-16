@@ -1,0 +1,61 @@
+# XcodeGen project description for the iPhone companion of MirrorDock.
+# Generate with `xcodegen generate`, then build with xcodebuild (see
+# .github/workflows/ios_companion.yml).  The IPA is built unsigned and signed
+# on the PC with the user's Apple ID (Sideloadly, AltStore).
+name: MirrorDockHelper
+options:
+  bundleIdPrefix: com.mirrordock
+  deploymentTarget:
+    iOS: "16.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    CODE_SIGNING_ALLOWED: NO
+    CODE_SIGNING_REQUIRED: NO
+    CODE_SIGN_IDENTITY: ""
+targets:
+  MirrorDockHelper:
+    type: application
+    platform: iOS
+    sources:
+      - MirrorDockHelper
+    info:
+      path: MirrorDockHelper/Info.plist
+      properties:
+        CFBundleDisplayName: MirrorDock Helper
+        CFBundleShortVersionString: "1.13"
+        CFBundleVersion: "1"
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: false
+        NSPhotoLibraryAddUsageDescription: MirrorDock Helper saves the pictures and videos you drop from your PC into your photo library.
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.mirrordock.helper
+    dependencies:
+      - target: MirrorDockKeyboard
+  MirrorDockKeyboard:
+    type: app-extension
+    platform: iOS
+    sources:
+      - MirrorDockKeyboard
+    info:
+      path: MirrorDockKeyboard/Info.plist
+      properties:
+        CFBundleDisplayName: MirrorDock Keyboard
+        CFBundleShortVersionString: "1.13"
+        CFBundleVersion: "1"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.keyboard-service
+          NSExtensionPrincipalClass: "$(PRODUCT_MODULE_NAME).KeyboardViewController"
+          NSExtensionAttributes:
+            IsASCIICapable: false
+            PrimaryLanguage: en-US
+            RequestsOpenAccess: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.mirrordock.helper.keyboard

@@ -117,8 +117,19 @@ export namespace uxplay
         // A quick flick from (x, y) by (delta_x, delta_y): turns a page, shows
         // the next video, goes back.
         void swipe(std::uint16_t x, std::uint16_t y, int delta_x, int delta_y);
+        // The App Switcher: a finger from the bottom edge of the picture goes
+        // up a little less than half the screen, stays there a moment (the
+        // phone shows its recent apps) and lifts.
+        void app_switcher();
+        // A finger that stays down while further drags keep coming and lifts
+        // shortly after the last one (a precision touchpad scrolls this way).
+        // The first call puts it down at (x, y) and moves it by the deltas.
+        void drag(std::uint16_t x, std::uint16_t y, int delta_x, int delta_y);
         // the HID keyboard usages (page 7) held down now; empty: none
         void keys(std::span<std::uint8_t const> usages);
+        // Presses the HID keyboard usages and releases them a moment later
+        // (e.g. Command + Space for Spotlight).
+        void tap(std::span<std::uint8_t const> usages);
         void press(phone_button button);
         // the mirrored picture changed shape: the phone may have been turned
         void picture_changed();
