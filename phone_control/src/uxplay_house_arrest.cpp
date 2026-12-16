@@ -404,6 +404,9 @@ namespace uxplay
             return std::unexpected(make_failure("AFC list", static_cast<std::int64_t>(answer->code),
                                                 status_words(answer->code)));
         }
-        return split_nul(answer->data);
+        std::vector<std::string> entries = split_nul(answer->data);
+        std::erase(entries, ".");
+        std::erase(entries, "..");
+        return entries;
     }
 }
