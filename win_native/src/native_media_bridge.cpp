@@ -1061,6 +1061,10 @@ namespace
         {
             emit(NATIVE_MEDIA_EVENT_DEVICE_LOST);
         };
+        callbacks.on_companion_missing = []
+        {
+            show_about(uxplay::about_page::companion);
+        };
         callbacks.on_usb_device_change = []
         {
             if (uxplay::usb_link_monitor *const link = bridge().usb_link.load(); link != nullptr)

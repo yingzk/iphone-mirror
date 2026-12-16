@@ -52,6 +52,9 @@ export namespace uxplay
         std::function<void()> on_session_ending;
         // the monitor configuration changed; presentation is already re-paced
         std::function<void()> on_display_changed;
+        // a file was dropped but the iPhone companion app is not installed:
+        // the About window's companion page explains how to install it (work thread)
+        std::function<void()> on_companion_missing;
         // the Direct3D device was lost (driver update or crash): no picture can
         // be shown until the program restarts (statistics thread, once)
         std::function<void()> on_device_lost;

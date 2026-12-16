@@ -1082,6 +1082,10 @@ namespace uxplay
         {
             window->notice(std::wstring{ui_string(ui_text::companion_missing_title)} + L" " +
                            std::wstring{ui_string(ui_text::companion_missing_text)});
+            if (callbacks.on_companion_missing)
+            {
+                callbacks.on_companion_missing();
+            }
             return;
         }
         outcome<usbmux_device> const phone = phone_on_cable();
