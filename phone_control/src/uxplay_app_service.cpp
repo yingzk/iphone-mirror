@@ -93,6 +93,11 @@ namespace uxplay
                     "installation_proxy", 0,
                     answer->root().item("Error").text().value_or("the phone refused the lookup")));
             }
+            // the phone finished without naming the app: it is not installed
+            if (answer->root().item("Status").text() == "Complete")
+            {
+                return false;
+            }
         }
         return std::unexpected(make_failure("installation_proxy", 0, "the phone gave no lookup result"));
     }
