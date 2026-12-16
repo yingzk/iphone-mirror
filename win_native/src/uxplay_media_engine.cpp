@@ -1147,6 +1147,13 @@ namespace uxplay
                 return;
             }
         }
+        // the marker says every file has arrived: the app imports only then
+        // (it may already be running and look at the inbox by itself)
+        if (status const marked = (*afc)->write_file("inbox/.ready", std::span<std::uint8_t const>{}); !marked)
+        {
+            failed(marked.error().describe());
+            return;
+        }
         if (status const launched = launch_app(companion_bundle_id); !launched)
         {
             failed(launched.error().describe());

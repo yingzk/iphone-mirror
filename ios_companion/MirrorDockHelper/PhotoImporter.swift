@@ -63,6 +63,13 @@ final class PhotoImporter: ObservableObject
         let manager = FileManager.default
         try? manager.createDirectory(at: inbox, withIntermediateDirectories: true)
         try? manager.createDirectory(at: outbox, withIntermediateDirectories: true)
+        // the PC writes .ready after the last file has been uploaded; until
+        // then the inbox may still be filling up
+        let marker = inbox.appendingPathComponent(".ready")
+        guard manager.fileExists(atPath: marker.path) else
+        {
+            return
+        }
         let files: [URL]
         do
         {
@@ -81,12 +88,14 @@ final class PhotoImporter: ObservableObject
         }
         if files.isEmpty
         {
+            try? manager.removeItem(at: marker)
             writeResult(saved: 0, failed: 0, error: "")
             return
         }
         let authorization = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
         guard authorization == .authorized || authorization == .limited else
         {
+            try? manager.removeItem(at: marker)
             writeResult(saved: 0, failed: files.count, error: ImportError.noPhotoAccess.localizedDescription)
             status = "Photo library access was not allowed."
             return
@@ -112,6 +121,7 @@ final class PhotoImporter: ObservableObject
                 }
             }
         }
+        try? manager.removeItem(at: marker)
         writeResult(saved: saved, failed: failed, error: firstError)
         status = saved > 0 ? "Saved \(saved) item(s) to Photos." : "Nothing could be saved."
     }

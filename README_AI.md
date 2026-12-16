@@ -727,10 +727,12 @@ every 7 days). The About window has a fourth page with these instructions.
 `app_installed`, opens `afc_session::open(lockdown, companion_bundle_id)`,
 creates `inbox/` and `outbox/`, removes a stale `outbox/result.json`, uploads
 each file into `inbox/<n>_<name>` (notice `drop_uploading` with done/total),
-launches the companion with `launch_app`, and polls `outbox/result.json`
-every 250 ms for up to 30 s. The app imports each file with
-`PHAssetCreationRequest` (add-only photo access, the system asks once),
-deletes it, and writes `{"done": true, "saved": N, "failed": M, "error": "..."}`.
+writes the marker `inbox/.ready`, launches the companion with `launch_app`,
+and polls `outbox/result.json` every 250 ms for up to 30 s. The app (which
+also looks at the inbox twice a second while in the foreground) imports only
+when the marker is there, imports each file with `PHAssetCreationRequest`
+(add-only photo access, the system asks once), deletes the file and the
+marker, and writes `{"done": true, "saved": N, "failed": M, "error": "..."}`.
 The PC then shows `drop_saved` (N) or `drop_failed` (reason). A phone without
 the app shows `companion_missing_title` + `companion_missing_text`. AFC is
 single-threaded request/response over the `house_arrest` TLS stream (packet

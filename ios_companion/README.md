@@ -5,9 +5,11 @@ iOS developer services do not offer on their own:
 
 - **Pictures and videos into Photos.** Files dropped onto the mirrored iPhone
   are uploaded by the PC into this app's `Documents/inbox/` (through
-  `com.apple.mobile.house_arrest` and AFC). When the app is started it imports
-  each file into the photo library (add-only access), deletes it, and writes
-  `Documents/outbox/result.json` for the PC to read.
+  `com.apple.mobile.house_arrest` and AFC), followed by a marker file
+  `inbox/.ready`. The app imports each file into the photo library (add-only
+  access), deletes it and the marker, and writes `Documents/outbox/result.json`
+  for the PC to read. While it is in the foreground it looks at the inbox
+  twice a second, so an app that is already open picks up the next drop too.
 - **Text from the PC's input method.** The MirrorDock keyboard extension
   listens on TCP port 47321, which the PC reaches over the USB cable through
   usbmuxd. Frames are a big-endian 32-bit length, one command byte (1 insert
