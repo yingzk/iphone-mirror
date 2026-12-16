@@ -275,7 +275,13 @@ if ( UXPLAY_NATIVE_TESTS )
   set_target_properties( ui_text_tests PROPERTIES CXX_MODULE_STD ON CXX_EXTENSIONS OFF )
   add_test( NAME ui_text_tests COMMAND ui_text_tests )
 
-  foreach( test_source tests/engine_smoke_test.cpp tests/usb_link_tests.cpp tests/ui_text_tests.cpp )
+  add_executable( property_list_tests tests/property_list_tests.cpp )
+  target_link_libraries( property_list_tests PRIVATE uxplay_native )
+  set_target_properties( property_list_tests PROPERTIES CXX_MODULE_STD ON CXX_EXTENSIONS OFF )
+  add_test( NAME property_list_tests COMMAND property_list_tests )
+
+  foreach( test_source tests/engine_smoke_test.cpp tests/usb_link_tests.cpp tests/ui_text_tests.cpp
+                      tests/property_list_tests.cpp )
     set_property( SOURCE ${test_source} APPEND PROPERTY COMPILE_OPTIONS
       -Wall -Wextra -Wpedantic -Wshadow -Wold-style-cast -Werror )
   endforeach()
