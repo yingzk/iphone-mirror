@@ -241,7 +241,8 @@ Engine modules (`win_native/src`, C++26 named modules, `import std;`):
   ~1–2 s). Audio lateness does **not** drive the delay (a mid-stream audio
   cold-start would otherwise spike it); audio stays in sync because it is
   scheduled against the same delay and re-anchors its own queue.
-  **While the phone is controlled (since 1.12) the delay may go below zero.**
+  **While the phone is controlled (since 1.12; in the latency mode always,
+  since 1.13, with a floor of -250 ms) the delay may go below zero.**
   An iPhone stamps pictures and sound ahead of the moment they arrive
   (measured over Wi-Fi with 1.11, 3130x1440 HEVC at 30 fps: pictures were
   decoded 82 ms before their timestamp on average and no later than about
@@ -314,12 +315,11 @@ Engine modules (`win_native/src`, C++26 named modules, `import std;`):
   queue overflowed and pictures were shown by arrival instead of by
   timestamp; and why a stream no longer starts above its resting delay (46 ms
   of start delay plus the lead exceeded the queue: `overflow +36` in the
-  first interval). The modes now differ in margins, late-frame policy and
-  stream size. Not done: letting the timeline run ahead of the timestamps
-  (a negative delay from the lateness tails of both streams) would take about
-  70 ms off the delay and most of the queue; it needs the audio lateness
-  figures the 10 s audio line now logs (`arrived min/mean/max ... ms after
-  their timestamps`).
+  first interval). The modes differ in margins, late-frame policy and
+  stream size; since 1.12 the timeline runs ahead of the timestamps while the
+  phone is controlled (`follow_lead`, see "Invariants"), and since 1.13 the
+  latency mode does so all the time, with a 3-picture queue and a -250 ms
+  floor.
 
   The engine part (`media_engine::apply_performance_mode` → presenter) applies
   at once. The stream size (`choose_stream_geometry` in `uxplay.cpp`,
