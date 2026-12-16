@@ -803,8 +803,9 @@ namespace uxplay
                 lock.lock();
             }
             // Pre-connected: the session is set up as soon as control is
-            // wanted (the phone is on the cable), not when the first picture
-            // appears; then the picture is controllable at once.
+            // wanted and a phone is on the cable (or a picture is shown), not
+            // when the first picture appears; then the picture is
+            // controllable at once.
             if (!control_wanted.load())
             {
                 control_gave_up = false;
@@ -829,6 +830,25 @@ namespace uxplay
             if (control || (control_gave_up && !retry))
             {
                 continue;
+            }
+            if (displayed_source.load() < 0)
+            {
+                // Nothing is mirrored yet: pre-connect only when a phone is
+                // on the cable.  Without one there is nothing to connect to
+                // and no reason to tell the user anything.
+                outcome<usbmux_device> const phone = phone_on_cable();
+                if (!phone)
+                {
+                    bool const was_connecting = control_connecting.exchange(false);
+                    if (set_control_ready(false) || was_connecting)
+                    {
+                        lock.unlock();
+                        window->set_remote_control(control_wanted.load(), false);
+                        relabel_shown_stream();
+                        lock.lock();
+                    }
+                    continue;
+                }
             }
             control_gave_up = false;
             lock.unlock();
@@ -1285,7 +1305,7 @@ namespace uxplay
         if (!stream)
         {
             displayed_source.store(-1);
-            control_changed(false); // nothing to control: the control session ends
+            // (a pre-connected session stays up while the phone is on the cable)
             system_tuning::set_session_active(false);
             window->set_status(
                 std::format(L"{} · {}", settings.window_title, ui_string(ui_text::waiting_for_connection)));
@@ -2041,10 +2061,9 @@ namespace uxplay
                                     (engine->control_problem == remote_control_problem::no_device ||
                                      engine->control_problem == remote_control_problem::not_trusted);
             }
-            if (phone_was_missing)
-            {
-                engine->control_changed(true);
-            }
+            // A phone plugged in may be pre-connected before any picture
+            // appears; a phone that was missing gets a new try.
+            engine->control_changed(phone_was_missing);
             if (engine->callbacks.on_usb_device_change)
             {
                 engine->callbacks.on_usb_device_change();
