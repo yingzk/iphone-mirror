@@ -723,27 +723,31 @@ namespace uxplay
         {
             return false; // the window's own keys
         }
-        // Ctrl + 1 / 2 / 3 (Command on the phone): Home, App Switcher, Spotlight
-        if (pressed && (details & (1 << 30)) == 0 && (GetKeyState(VK_CONTROL) < 0) &&
-            (key == '1' || key == '2' || key == '3'))
+        // Ctrl + 1 / 2 / 3 (Command on the phone): Home, App Switcher, Spotlight.
+        // The auto-repeat of a held key is swallowed too: it must not type the
+        // digit on the phone.
+        if ((GetKeyState(VK_CONTROL) < 0) && (key == '1' || key == '2' || key == '3'))
         {
-            if (!held_keys.empty())
+            if (pressed && (details & (1 << 30)) == 0)
             {
-                held_keys.clear();
-                send_held();
-            }
-            if (key == '1' && !detached && callbacks.on_home_button)
-            {
-                callbacks.on_home_button();
-            }
-            else if (key == '2' && !detached && callbacks.on_app_switcher)
-            {
-                callbacks.on_app_switcher();
-            }
-            else if (key == '3' && !detached && callbacks.on_tap)
-            {
-                std::array<std::uint8_t, 2> const command_space{0xE3, 0x2C}; // Command + Space
-                callbacks.on_tap(command_space);
+                if (!held_keys.empty())
+                {
+                    held_keys.clear();
+                    send_held();
+                }
+                if (key == '1' && !detached && callbacks.on_home_button)
+                {
+                    callbacks.on_home_button();
+                }
+                else if (key == '2' && !detached && callbacks.on_app_switcher)
+                {
+                    callbacks.on_app_switcher();
+                }
+                else if (key == '3' && !detached && callbacks.on_tap)
+                {
+                    std::array<std::uint8_t, 2> const command_space{0xE3, 0x2C}; // Command + Space
+                    callbacks.on_tap(command_space);
+                }
             }
             return true;
         }
