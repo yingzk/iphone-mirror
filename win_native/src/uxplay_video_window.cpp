@@ -2404,6 +2404,12 @@ namespace uxplay
             if (shared->dim_window != nullptr)
             {
                 SetLayeredWindowAttributes(shared->dim_window, 0, 44, LWA_ALPHA);
+                // the same rounded corners as the window under it, so the
+                // darkening does not paint square corners outside them
+                DWORD const round_corners = 2; // DWMWCP_ROUND
+                constexpr DWORD window_corner_preference = 33; // DWMWA_WINDOW_CORNER_PREFERENCE
+                DwmSetWindowAttribute(shared->dim_window, window_corner_preference, &round_corners,
+                                      sizeof(round_corners));
             }
             // file drags onto the picture (IDropTarget)
             if (SUCCEEDED(OleInitialize(nullptr)))
