@@ -81,9 +81,8 @@ namespace uxplay
         // "Home" and "TaskView" in both icon fonts
         constexpr std::wstring_view glyph_home = L"";
         constexpr std::wstring_view glyph_app_switcher = L"";
-        // "Settings" and "ChromeClose" in both icon fonts
+        // "Settings" in both icon fonts
         constexpr std::wstring_view glyph_settings = L"";
-        constexpr std::wstring_view glyph_close = L"";
 
         enum class element
         {
@@ -445,8 +444,9 @@ namespace uxplay
 
     // The bottom bar, the window's only bar: no background of its own (the
     // window's black below the picture shows through).  From the left: the
-    // product name (a drag handle for the window), then Home, App Switcher,
-    // Settings (the menu) and Close at the right end.
+    // product name (a drag handle for the window), then Home and Settings
+    // (the menu) at the right end.  (The App Switcher is the swipe up from
+    // the bottom or Ctrl+2; the window closes from the menu.)
     void video_overlay::state::draw_nav_bar(float width, float height)
     {
         brush->SetColor(rgba(0.0F, 0.0F, 0.0F, bar_hit_alpha));
@@ -455,17 +455,11 @@ namespace uxplay
         float const top = (height - compact_row_height) / 2.0F;
         bool const active = model.phone_mode; // the phone's buttons work only while controlling
         std::wstring_view const home_label = ui_string(ui_text::phone_home);
-        std::wstring_view const switcher_label = ui_string(ui_text::app_switcher);
         std::wstring_view const settings_label = ui_string(ui_text::settings);
-        std::wstring_view const close_label = ui_string(ui_text::close_window);
         // the buttons from the right end
         float right = width - compact_side_margin;
         float edge = right;
-        draw_icon_button(element::close, glyph_close, close_label, right, top, edge, true, true);
-        right = edge - icon_gap;
         draw_icon_button(element::settings, glyph_settings, settings_label, right, top, edge, true, true);
-        right = edge - icon_gap;
-        draw_icon_button(element::app_switcher, glyph_app_switcher, switcher_label, right, top, edge, active, true);
         right = edge - icon_gap;
         draw_icon_button(element::home, glyph_home, home_label, right, top, edge, active, true);
         // the name, when it fits before the buttons

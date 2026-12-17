@@ -52,10 +52,13 @@ namespace uxplay
         // let go is Home (the phone's buttons, which work every time), a
         // press that hardly moves is a tap where it was.  The bottom bar
         // below the picture drags the window.
-        constexpr double bottom_swipe_band = 0.03;
-        constexpr double bottom_swipe_least_travel = 0.06; // share of the picture's height
-        constexpr auto bottom_swipe_pause = std::chrono::milliseconds{200};
-        constexpr int bottom_swipe_still_dip = 3;  // smaller movements are a pointer held still
+        // The band is generous (a real finger has the whole home indicator to
+        // aim at): a share of the picture, and never thinner than a few DIP.
+        constexpr double bottom_swipe_band = 0.08;
+        constexpr int bottom_swipe_band_least_dip = 28;
+        constexpr double bottom_swipe_least_travel = 0.04; // share of the picture's height
+        constexpr auto bottom_swipe_pause = std::chrono::milliseconds{150};
+        constexpr int bottom_swipe_still_dip = 5;  // smaller movements are a pointer held still
         constexpr double bottom_tap_reach = 0.015; // a press that moved less is a tap
         // same idle time as the control bar (media-player behaviour)
         constexpr UINT cursor_hide_delay_ms = 3000;
@@ -2148,7 +2151,11 @@ namespace uxplay
                 POINT const point{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
                 if (auto const position = picture_fraction(point, false); position)
                 {
-                    if (position->second >= 1.0 - bottom_swipe_band)
+                    RECT const picture = picture_rectangle();
+                    int const band =
+                        std::max(static_cast<int>((picture.bottom - picture.top) * bottom_swipe_band),
+                                 MulDiv(bottom_swipe_band_least_dip, static_cast<int>(GetDpiForWindow(window)), 96));
+                    if (point.y >= picture.bottom - band)
                     {
                         begin_bottom_swipe(point);
                         return 0;
