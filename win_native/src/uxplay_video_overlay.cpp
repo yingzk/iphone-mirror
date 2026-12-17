@@ -162,9 +162,6 @@ namespace uxplay
         element hovered = element::none;
         element pressed = element::none;
         bool pointer_inside = false;
-        // bottom bar: where the product name ends (DIP); a press left of it
-        // drags the window
-        float drag_right = 0.0F;
 
         // the notice (see video_overlay::notice): its own window and surface
         HWND notice_window = nullptr;
@@ -472,14 +469,12 @@ namespace uxplay
         right = edge - icon_gap;
         draw_icon_button(element::home, glyph_home, home_label, right, top, edge, active, true);
         // the name, when it fits before the buttons
-        drag_right = 0.0F;
         float const name_width = text_width(product_name, button_format.Get());
         if (compact_side_margin + name_width + gap <= edge)
         {
             draw_text(product_name, button_format.Get(),
                       D2D1_RECT_F{compact_side_margin, 0.0F, compact_side_margin + name_width + 2.0F, height},
                       white(0.86F), DWRITE_TEXT_ALIGNMENT_LEADING);
-            drag_right = compact_side_margin + name_width + gap / 2.0F;
         }
     }
 
@@ -867,9 +862,9 @@ namespace uxplay
     }
 
     // What a press on a persistent bar's empty part means: a resize edge of
-    // the window (the same edges its WM_NCHITTEST has), HTCAPTION for a drag,
-    // or HTCLIENT on the bottom bar while controlling, where the bar is the
-    // phone's bottom edge and a swipe up starts.
+    // the window (the same edges its WM_NCHITTEST has), else HTCAPTION, a
+    // drag of the window (also while controlling: the swipe up from the
+    // bottom starts on the picture's bottom band).
     LRESULT video_overlay::state::edge_hit(LPARAM lparam) const
     {
         float const x = static_cast<float>(GET_X_LPARAM(lparam)) * 96.0F / dpi;
@@ -897,13 +892,9 @@ namespace uxplay
         }
         if (bottom)
         {
-            return model.phone_mode ? HTCLIENT : HTBOTTOM;
+            return HTBOTTOM;
         }
-        if (x < drag_right)
-        {
-            return HTCAPTION; // the product name: the window's drag handle
-        }
-        return model.phone_mode ? HTCLIENT : HTCAPTION;
+        return HTCAPTION; // the product name and the empty bar drag the window
     }
 
     void video_overlay::state::run(element id)
@@ -1036,20 +1027,12 @@ namespace uxplay
         case WM_LBUTTONDOWN:
             if (place != overlay_place::player && hit(lparam) == element::none)
             {
-                // the empty part of a persistent bar: a resize edge, the
-                // phone's bottom edge (bottom bar, swipe up), or a drag
+                // the empty part of a persistent bar: a resize edge or a drag
                 LRESULT const code = edge_hit(lparam);
                 POINT cursor{};
                 GetCursorPos(&cursor);
                 ReleaseCapture(); // the loop takes the mouse only when nothing holds it
-                if (code == HTCLIENT)
-                {
-                    SendMessageW(owner, overlay_bottom_swipe_message, 0, 0);
-                }
-                else
-                {
-                    SendMessageW(owner, WM_NCLBUTTONDOWN, static_cast<WPARAM>(code), MAKELPARAM(cursor.x, cursor.y));
-                }
+                SendMessageW(owner, WM_NCLBUTTONDOWN, static_cast<WPARAM>(code), MAKELPARAM(cursor.x, cursor.y));
                 return 0;
             }
             if (place == overlay_place::player && model.phone_mode && hit(lparam) == element::none)

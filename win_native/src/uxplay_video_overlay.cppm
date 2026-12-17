@@ -22,9 +22,6 @@ export namespace uxplay
     // height left free beneath it.  The bar has no background of its own: it
     // fades in when the pointer comes over it and out when it leaves.
     inline constexpr int chrome_bar_height_dip = 32;
-    // Sent by the bottom bar's empty part to the video window: a finger went
-    // down at the phone's bottom edge (a swipe up from the bottom).
-    inline constexpr unsigned overlay_bottom_swipe_message = 0x8040; // WM_APP + 0x40
 
     // Which bar an overlay draws
     enum class overlay_place
