@@ -399,7 +399,9 @@ Engine modules (`win_native/src`, C++26 named modules, `import std;`):
   rows kept free below it; the bottom bar is a strip that hangs just below the
   window (an overlay window of its own) and is there only while the pointer is
   at the picture's bottom edge or on the bar, so nothing black is left behind
-  when it is not shown. A portrait stream opens at 0.9 of the work-area height,
+  when it is not shown; it goes away at once when a press starts on the picture
+  or a swipe up from the bottom begins (`dismiss`), and is hidden during the
+  modal move loop (see below). A portrait stream opens at 0.9 of the work-area height,
   a landscape one at 0.5 of the work-area width (not below 960 DIP, never
   above 0.95 of the work area; the work area keeps room for the bar below the
   window). `WM_SIZING` keeps the stream's aspect ratio; the size the user
@@ -410,9 +412,10 @@ Engine modules (`win_native/src`, C++26 named modules, `import std;`):
   window's bottom edge to resize from is the bottom bar (the picture's bottom
   edge is the phone's); in a maximized window the bar lies over the window's
   bottom edge. While the user drags or resizes the window (the modal move
-  loop) the dimming layer stays hidden (`update_dim`), so moving the window by
-  the bar or by its edges does not carry a full-window layered update on every
-  step; the bar itself follows the window while it is dragged.
+  loop) the dimming layer stays hidden (`update_dim`) and the bottom bar is
+  hidden and not moved on every `WM_MOVE`, so moving the window by the bar or by
+  its edges does not carry a full-window layered update on every step; the bar
+  comes back under the pointer when the drag ends on it.
 * **System side effects:** UxPlay changes the PC only through two opt-in,
   UAC-confirmed actions on the iPhone's network adapter — the cellular-data
   guard (netsh) and re-enabling a disabled adapter (pnputil); see the USB
@@ -1678,3 +1681,18 @@ DirectComposition fails, the presenter falls back to the window's own swap chain
 still cut along the pixel grid (it is a 17 % darkening). Not known without a look
 at the window: DWM's shadow (`DwmExtendFrameIntoClientArea`) is still square, and
 a window that is shown before its first picture is transparent.
+
+1.13.44 (not verified with a phone): no black frame around the corners and a
+lighter drag. `use_dark_frame` sets `DWMWA_BORDER_COLOR` to `DWMWA_COLOR_NONE`
+(no border line) and no longer calls `DwmExtendFrameIntoClientArea`: the frame
+extension made DWM paint the transparent corners black (the window has no shadow
+now; its shadow would not follow the phone corners anyway). The bottom bar is
+put away at once (`video_overlay::dismiss` → `hide_now`, and `pointer_left` hides
+instead of fading) when a press starts on the picture, a swipe up from the bottom
+starts or a finger goes down, so a swipe no longer leaves the dark strip under
+the picture until the next mouse move or the 3 s idle timer. During the modal
+move/resize loop (`WM_ENTERSIZEMOVE`/`WM_EXITSIZEMOVE`) the bottom bar is hidden
+and not moved on every `WM_MOVE` (it comes back under the pointer when the drag
+ends there), like the dim layer, so dragging the window moves only the window.
+Not known without a look at the window: whether the drag lag was the bar, the
+layered dim update or DirectComposition itself.

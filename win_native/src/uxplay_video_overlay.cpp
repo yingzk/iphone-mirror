@@ -850,14 +850,8 @@ namespace uxplay
             return; // the window is being dragged by its bar: the bar stays with it
         }
         pointer_inside = false;
-        if (hovered != element::none)
-        {
-            hovered = element::none;
-            draw();
-            present();
-        }
         KillTimer(window, idle_timer_id);
-        begin_fade_out();
+        hide_now(); // gone at once: nothing dark is left under the picture
     }
 
     void video_overlay::state::hide_now()
@@ -1398,6 +1392,14 @@ namespace uxplay
     void video_overlay::pointer_left()
     {
         impl->pointer_left();
+    }
+
+    void video_overlay::dismiss()
+    {
+        if (impl->place != overlay_place::player)
+        {
+            impl->hide_now();
+        }
     }
 
     void video_overlay::owner_changed()

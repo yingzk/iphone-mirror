@@ -83,9 +83,14 @@ export namespace uxplay
         void activity();
 
         // the pointer left the bottom bar for the picture (or the window): the
-        // bottom bar fades out at once - it is there only while the pointer is
+        // bottom bar is gone at once - it is there only while the pointer is
         // on it or at the picture's bottom edge
         void pointer_left();
+
+        // the pointer went down on the picture (a finger, a swipe up from the
+        // bottom, a drag): put the bottom bar away at once, whatever holds the
+        // mouse (a swipe or a drag holds it, so pointer_left cannot)
+        void dismiss();
 
         // the owner moved, resized, changed DPI, was shown or hidden: follow it
         void owner_changed();

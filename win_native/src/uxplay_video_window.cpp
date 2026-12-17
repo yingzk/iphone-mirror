@@ -203,13 +203,15 @@ namespace uxplay
             constexpr DWORD border_color = 34;  // DWMWA_BORDER_COLOR (Windows 11)
             constexpr DWORD caption_color = 35; // DWMWA_CAPTION_COLOR (Windows 11)
             DwmSetWindowAttribute(window, caption_color, &black, sizeof(black));
-            DwmSetWindowAttribute(window, border_color, &black, sizeof(black));
+            DWORD const no_border = 0xFFFFFFFE; // DWMWA_COLOR_NONE: DWM draws no border line
+            DwmSetWindowAttribute(window, border_color, &no_border, sizeof(no_border));
             // the corners are the phone's (shape_like_phone), not the system's fixed ones
             DWORD const square_corners = 1; // DWMWCP_DONOTROUND
             constexpr DWORD window_corner_preference = 33; // DWMWA_WINDOW_CORNER_PREFERENCE
             DwmSetWindowAttribute(window, window_corner_preference, &square_corners, sizeof(square_corners));
-            MARGINS shadow{0, 0, 0, 1}; // a popup gets a shadow from DWM this way
-            DwmExtendFrameIntoClientArea(window, &shadow);
+            // no DwmExtendFrameIntoClientArea (the trick that gives a popup a shadow):
+            // it makes DWM paint the transparent corners of the window black, and its
+            // shadow would not follow the rounded corners anyway
         }
 
         // A file drag over the picture (IDropTarget): only file lists are
@@ -729,6 +731,10 @@ namespace uxplay
         swipe_moved = false;
         swipe_from = client;
         pointer_pressed = true;
+        if (nav_bar)
+        {
+            nav_bar->dismiss(); // the bar is not part of a swipe from the bottom
+        }
         // the middle of the picture's last row of pixels
         pointer_position = {position->first, (height - 0.5) / height};
         pointer_moved_at = std::chrono::steady_clock::now();
@@ -2146,14 +2152,18 @@ namespace uxplay
             }
             break;
         case WM_ENTERSIZEMOVE:
-            // dragging the window must stay light: the dimming layer goes away
-            // for the duration of the modal move loop (update_dim keeps it
-            // away) and comes back when the loop ends; the bottom bar moves
-            // along with the window
+            // dragging the window must stay light: the dimming layer and the
+            // bottom bar go away for the duration of the modal move loop
+            // (moving either on every step is what made the drag lag); both
+            // come back when the loop ends (WM_EXITSIZEMOVE)
             size_move_loop = true;
             if (dim_window != nullptr && IsWindowVisible(dim_window) != FALSE)
             {
                 ShowWindow(dim_window, SW_HIDE);
+            }
+            if (nav_bar)
+            {
+                nav_bar->hide();
             }
             return 0;
         case WM_EXITSIZEMOVE:
@@ -2161,16 +2171,40 @@ namespace uxplay
             remember_placement(std::exchange(resized_by_user, false));
             owner_changed_overlays();
             update_dim();
+            if (nav_bar && IsWindowVisible(window) != FALSE && IsIconic(window) == FALSE)
+            {
+                // the bar comes back only under a pointer that still rests on
+                // it (the window was dragged by the bar); otherwise the next
+                // move of the pointer over the picture's bottom edge shows it
+                POINT cursor{};
+                GetCursorPos(&cursor);
+                POINT origin{0, 0};
+                ClientToScreen(window, &origin);
+                RECT client{};
+                GetClientRect(window, &client);
+                int const bar = chrome_bar_pixels(window);
+                bool const on_bar_x = cursor.x >= origin.x && cursor.x < origin.x + client.right;
+                bool const on_bar_y = IsZoomed(window) != FALSE
+                                          ? (cursor.y >= origin.y + client.bottom - bar &&
+                                             cursor.y < origin.y + client.bottom)
+                                          : (cursor.y >= origin.y + client.bottom &&
+                                             cursor.y < origin.y + client.bottom + bar);
+                if (on_bar_x && on_bar_y)
+                {
+                    nav_bar->activity();
+                }
+            }
             return 0;
         case WM_MOVE:
             if (overlay && !size_move_loop)
             {
                 overlay->owner_changed();
             }
-            if (nav_bar)
+            if (nav_bar && !size_move_loop)
             {
                 // the bar hangs below the window: it moves along, also while
-                // the user drags the window by it
+                // the user drags the window by it (the loop itself hides it:
+                // see WM_ENTERSIZEMOVE)
                 nav_bar->owner_changed();
             }
             update_dim();
@@ -2247,6 +2281,10 @@ namespace uxplay
                     pointer_pressed = true;
                     pointer_position = *position;
                     pointer_moved_at = std::chrono::steady_clock::now();
+                    if (nav_bar)
+                    {
+                        nav_bar->dismiss(); // a finger on the picture: no bar
+                    }
                     SetCapture(window);
                     SetTimer(window, pointer_hold_timer_id, pointer_hold_interval_ms, nullptr);
                     if (!detached && callbacks.on_pointer)
