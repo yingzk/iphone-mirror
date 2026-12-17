@@ -28,6 +28,8 @@ namespace uxplay
         constexpr UINT_PTR fade_timer_id = 2;
         // like a media player: controls leave after a few seconds without movement
         constexpr UINT idle_hide_ms = 3000;
+        // the title bar and the bottom bar go away soon after the pointer leaves them
+        constexpr UINT hover_hide_ms = 200;
         constexpr UINT fade_tick_ms = 15;
         constexpr int fade_in_step = 64;  // ~60 ms
         constexpr int fade_out_step = 24; // ~160 ms
@@ -50,6 +52,17 @@ namespace uxplay
         constexpr float icon_gap = 4.0F;
         constexpr float icon_button_size = 36.0F;
         constexpr float text_padding = 14.0F;
+        // the title bar and the bottom bar are thinner: smaller buttons, a
+        // narrower margin and tighter text buttons
+        constexpr float compact_row_height = 26.0F;
+        constexpr float compact_button_size = 26.0F;
+        constexpr float compact_text_padding = 8.0F;
+        constexpr float compact_side_margin = 12.0F;
+        constexpr float compact_spacing = 16.0F;
+        // The bars have no background: this is the alpha of their otherwise
+        // invisible fill, so that the whole bar takes the mouse (a layered
+        // window lets the mouse through where its alpha is zero)
+        constexpr float bar_hit_alpha = 1.0F / 255.0F;
         constexpr float chip_padding = 12.0F;
         constexpr float chip_icon_width = 18.0F;
         constexpr float corner_radius = 8.0F;
@@ -175,9 +188,9 @@ namespace uxplay
         float text_width(std::wstring_view text, IDWriteTextFormat *format) const;
         void draw_text(std::wstring_view text, IDWriteTextFormat *format, D2D1_RECT_F rect, D2D1_COLOR_F color,
                        DWRITE_TEXT_ALIGNMENT alignment);
-        float button_width(std::wstring_view fallback_label) const;
+        float button_width(std::wstring_view fallback_label, bool compact = false) const;
         void draw_icon_button(element id, std::wstring_view glyph, std::wstring_view fallback_label, float right,
-                              float top, float &consumed_left, bool enabled = true);
+                              float top, float &consumed_left, bool enabled = true, bool compact = false);
         void draw_title_bar(float width, float height);
         void draw_nav_bar(float width, float height);
         void finish_draw();
@@ -384,21 +397,26 @@ namespace uxplay
                          D2D1_DRAW_TEXT_OPTIONS_CLIP);
     }
 
-    float video_overlay::state::button_width(std::wstring_view fallback_label) const
+    float video_overlay::state::button_width(std::wstring_view fallback_label, bool compact) const
     {
-        return icon_format != nullptr ? icon_button_size
-                                      : text_width(fallback_label, button_format.Get()) + 2.0F * text_padding;
+        if (icon_format != nullptr)
+        {
+            return compact ? compact_button_size : icon_button_size;
+        }
+        return text_width(fallback_label, button_format.Get()) + 2.0F * (compact ? compact_text_padding : text_padding);
     }
 
     void video_overlay::state::draw_icon_button(element id, std::wstring_view glyph, std::wstring_view fallback_label,
-                                                float right, float top, float &consumed_left, bool enabled)
+                                                float right, float top, float &consumed_left, bool enabled,
+                                                bool compact)
     {
-        float const width = button_width(fallback_label);
-        D2D1_RECT_F const rect{right - width, top, right, top + row_height};
+        float const width = button_width(fallback_label, compact);
+        float const height = compact ? compact_row_height : row_height;
+        D2D1_RECT_F const rect{right - width, top, right, top + height};
         if (enabled && (hovered == id || pressed == id))
         {
             brush->SetColor(white(pressed == id ? 0.28F : 0.16F));
-            target->FillRoundedRectangle(rounded(rect, row_height / 2.0F), brush.Get());
+            target->FillRoundedRectangle(rounded(rect, height / 2.0F), brush.Get());
         }
         D2D1_COLOR_F const color = white(enabled ? 0.95F : 0.32F);
         if (icon_format != nullptr)
@@ -429,56 +447,55 @@ namespace uxplay
         drawn_dpi = dpi;
     }
 
-    // The title bar: dark, the window title on the left, the window buttons on
-    // the right (settings opens the menu, then minimise and close).
+    // The title bar: no background of its own (the picture or the window's
+    // black shows through); the window title on the left and the window
+    // buttons on the right (settings opens the menu, then minimise and close).
     void video_overlay::state::draw_title_bar(float width, float height)
     {
-        brush->SetColor(rgba(0.10F, 0.10F, 0.11F, 1.0F));
+        brush->SetColor(rgba(0.0F, 0.0F, 0.0F, bar_hit_alpha));
         target->FillRectangle(D2D1_RECT_F{0.0F, 0.0F, width, height}, brush.Get());
-        brush->SetColor(white(0.08F));
-        target->FillRectangle(D2D1_RECT_F{0.0F, height - 1.0F, width, height}, brush.Get());
 
-        float const top = (height - row_height) / 2.0F;
-        float right = width - side_margin / 2.0F;
+        float const top = (height - compact_row_height) / 2.0F;
+        float right = width - compact_side_margin;
         float edge = right;
         std::wstring_view const close_label = ui_string(ui_text::close_window);
         std::wstring_view const minimize_label = ui_string(ui_text::minimize_window);
         std::wstring_view const settings_label = ui_string(ui_text::settings);
-        draw_icon_button(element::close, glyph_close, close_label, right, top, edge);
+        draw_icon_button(element::close, glyph_close, close_label, right, top, edge, true, true);
         right = edge - icon_gap;
-        draw_icon_button(element::minimize, glyph_minimize, minimize_label, right, top, edge);
+        draw_icon_button(element::minimize, glyph_minimize, minimize_label, right, top, edge, true, true);
         right = edge - icon_gap;
-        draw_icon_button(element::settings, glyph_settings, settings_label, right, top, edge);
-        float const title_right = std::max(edge - gap, side_margin);
-        if (!model.title.empty() && title_right > side_margin)
+        draw_icon_button(element::settings, glyph_settings, settings_label, right, top, edge, true, true);
+        float const title_right = std::max(edge - gap, compact_side_margin);
+        if (!model.title.empty() && title_right > compact_side_margin)
         {
-            draw_text(model.title, button_format.Get(), D2D1_RECT_F{side_margin, 0.0F, title_right, height},
-                      white(0.86F), DWRITE_TEXT_ALIGNMENT_LEADING);
+            draw_text(model.title, button_format.Get(),
+                      D2D1_RECT_F{compact_side_margin, 0.0F, title_right, height}, white(0.86F),
+                      DWRITE_TEXT_ALIGNMENT_LEADING);
         }
     }
 
-    // The bottom bar: the phone's Back, Home and App Switcher buttons, centred.
+    // The bottom bar: no background of its own; the phone's Back, Home and
+    // App Switcher buttons, centred.
     void video_overlay::state::draw_nav_bar(float width, float height)
     {
-        brush->SetColor(rgba(0.10F, 0.10F, 0.11F, 1.0F));
+        brush->SetColor(rgba(0.0F, 0.0F, 0.0F, bar_hit_alpha));
         target->FillRectangle(D2D1_RECT_F{0.0F, 0.0F, width, height}, brush.Get());
-        brush->SetColor(white(0.08F));
-        target->FillRectangle(D2D1_RECT_F{0.0F, 0.0F, width, 1.0F}, brush.Get());
 
-        float const top = (height - row_height) / 2.0F;
+        float const top = (height - compact_row_height) / 2.0F;
         bool const active = model.phone_mode; // the buttons work only while controlling
         std::wstring_view const back_label = ui_string(ui_text::phone_back);
         std::wstring_view const home_label = ui_string(ui_text::phone_home);
         std::wstring_view const switcher_label = ui_string(ui_text::app_switcher);
-        float const back_width = button_width(back_label);
-        float const home_width = button_width(home_label);
-        float const switcher_width = button_width(switcher_label);
-        float const spacing = gap * 2.0F;
+        float const back_width = button_width(back_label, true);
+        float const home_width = button_width(home_label, true);
+        float const switcher_width = button_width(switcher_label, true);
+        float const spacing = compact_spacing;
         float left = std::max((width - back_width - home_width - switcher_width - 2.0F * spacing) / 2.0F, 0.0F);
         auto const place_button = [&](element id, std::wstring_view glyph, std::wstring_view label, float button)
         {
             float consumed = left + button;
-            draw_icon_button(id, glyph, label, left + button, top, consumed, active);
+            draw_icon_button(id, glyph, label, left + button, top, consumed, active, true);
             left += button + spacing;
         };
         place_button(element::back, glyph_back, back_label, back_width);
@@ -768,8 +785,10 @@ namespace uxplay
         }
     }
 
-    // The title bar and the bottom bar stay while the window is windowed and
-    // showing the picture (not while framing a crop, not in full screen).
+    // The title bar and the bottom bar belong to the windowed picture (not to
+    // a crop being framed, not to full screen).  They have no background and
+    // stay hidden until the pointer comes over them (show()); while they are
+    // shown they follow the window.
     void video_overlay::state::update_persistent()
     {
         if (!model.chrome_visible || !IsWindowVisible(owner) || IsIconic(owner) != FALSE)
@@ -777,17 +796,7 @@ namespace uxplay
             hide_now();
             return;
         }
-        if (!shown)
-        {
-            shown = true;
-            alpha = 255;
-            fading_out = false;
-            follow_owner();
-            draw();
-            present();
-            ShowWindow(window, SW_SHOWNOACTIVATE);
-        }
-        else
+        if (shown)
         {
             follow_owner();
         }
@@ -795,9 +804,9 @@ namespace uxplay
 
     void video_overlay::state::show()
     {
-        if (place != overlay_place::player)
+        if (place != overlay_place::player && !model.chrome_visible)
         {
-            return; // the persistent bars are shown and hidden with the model
+            return; // the persistent bars are only for the windowed picture
         }
         if (!IsWindowVisible(owner) || IsIconic(owner) != FALSE)
         {
@@ -818,6 +827,25 @@ namespace uxplay
             SetTimer(window, fade_timer_id, fade_tick_ms, nullptr);
         }
         SetTimer(window, idle_timer_id, idle_hide_ms, nullptr);
+        if (place != overlay_place::player && !pointer_inside)
+        {
+            // shown under a pointer that rests on it: it stays while the
+            // pointer is there (the owner's mouse move that showed it was the
+            // last one this window saw)
+            POINT cursor{};
+            RECT bounds{};
+            GetCursorPos(&cursor);
+            GetWindowRect(window, &bounds);
+            if (PtInRect(&bounds, cursor))
+            {
+                pointer_inside = true;
+                TRACKMOUSEEVENT track{};
+                track.cbSize = sizeof(track);
+                track.dwFlags = TME_LEAVE;
+                track.hwndTrack = window;
+                TrackMouseEvent(&track);
+            }
+        }
     }
 
     void video_overlay::state::begin_fade_out()
@@ -1053,10 +1081,7 @@ namespace uxplay
                 draw();
                 present();
             }
-            if (place == overlay_place::player)
-            {
-                SetTimer(window, idle_timer_id, idle_hide_ms, nullptr);
-            }
+            SetTimer(window, idle_timer_id, place == overlay_place::player ? idle_hide_ms : hover_hide_ms, nullptr);
             return 0;
         case WM_LBUTTONDOWN:
             if (place != overlay_place::player && hit(lparam) == element::none)
@@ -1109,10 +1134,6 @@ namespace uxplay
             run(element::more);
             return 0;
         case WM_TIMER:
-            if (place != overlay_place::player)
-            {
-                break; // persistent bars have no timers
-            }
             if (wparam == idle_timer_id)
             {
                 KillTimer(window, idle_timer_id);

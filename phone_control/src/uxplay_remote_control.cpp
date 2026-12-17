@@ -87,6 +87,23 @@ namespace uxplay
         constexpr auto app_switcher_travel = std::chrono::milliseconds{300};
         constexpr auto app_switcher_hold = std::chrono::milliseconds{600};
         constexpr auto app_switcher_step = std::chrono::milliseconds{16};
+        // The phone's back gesture: a finger just inside the left edge (on the
+        // first pixels of the panel, not past them) drags right across about
+        // half the screen at a steady, unhurried pace, rests a moment and
+        // lifts.  The left edge is the mirrored picture's left, whatever way
+        // the phone is held (to_panel turns it).
+        constexpr double edge_back_start = 0.004;
+        constexpr double edge_back_fraction = 0.5;
+        constexpr auto edge_back_travel = std::chrono::milliseconds{250};
+        constexpr auto edge_back_hold = std::chrono::milliseconds{80};
+        constexpr auto edge_back_step = std::chrono::milliseconds{16};
+        // The Home gesture, for a phone that offers no button service: up from
+        // just inside the bottom edge and lifted at once (held, it would be
+        // the App Switcher)
+        constexpr double home_gesture_start = 0.997;
+        constexpr double home_gesture_fraction = 0.5;
+        constexpr auto home_gesture_travel = std::chrono::milliseconds{200};
+        constexpr auto home_gesture_step = std::chrono::milliseconds{16};
         // a touchpad drag: the finger lifts this long after the last movement
         constexpr auto drag_rest = std::chrono::milliseconds{80};
         // how long a tap keeps its keys down
@@ -208,6 +225,7 @@ namespace uxplay
                 touch,
                 scroll,
                 swipe,
+                edge_back,
                 app_switcher,
                 drag,
                 keys,
@@ -509,6 +527,11 @@ namespace uxplay
         std::unique_ptr<service_directory> directory;
         std::unique_ptr<remote_xpc_connection> display;
         std::unique_ptr<remote_xpc_connection> input;
+        // The buttons' service, kept open for the whole session: closing the
+        // connection right after a press lets the phone drop the press before
+        // it acts on it (one press then did nothing; a double press, whose
+        // connection stayed open a moment longer, did).
+        std::unique_ptr<remote_xpc_connection> buttons;
         std::unique_ptr<byte_stream> orientation_service; // opened with the first question
         std::string phone_words;                          // "iPhone17,2 with iOS 27.2.1"
         bool stream_running = false;
@@ -597,6 +620,8 @@ namespace uxplay
         [[nodiscard]] status send_gesture(command const &gesture, std::chrono::milliseconds travel,
                                           std::chrono::milliseconds rest);
         [[nodiscard]] status send_app_switcher();
+        [[nodiscard]] status send_home_gesture();
+        [[nodiscard]] status send_back();
         [[nodiscard]] status send_drag(command const &move);
         [[nodiscard]] status send_keys(std::span<std::uint8_t const> usages);
         [[nodiscard]] status send_tap(std::span<std::uint8_t const> usages);
@@ -1039,6 +1064,101 @@ namespace uxplay
         return finger_at(1.0, false);
     }
 
+    // The Home gesture: a finger just inside the bottom edge goes up about
+    // half the screen and lifts at once.
+    status remote_control::state::send_home_gesture()
+    {
+        if (std::ranges::any_of(down, [](auto const &finger) { return finger.has_value(); }))
+        {
+            return {}; // not while the user holds a finger down
+        }
+        int const held = orientation; // one answer for the whole gesture
+        int const start_u = full_scale / 2;
+        int const start_v = static_cast<int>(std::lround(home_gesture_start * full_scale));
+        int const end_v = std::clamp(
+            start_v - static_cast<int>(std::lround(home_gesture_fraction * full_scale)), 0, full_scale);
+        auto const finger_at = [&](double share, bool touching) -> status
+        {
+            auto const [x, y] = to_panel(held, start_u, start_v + static_cast<int>(std::lround((end_v - start_v) * share)));
+            contact const finger{gesture_finger, x, y, touching};
+            return send_report(*input, touch_screen_service, touch_report(std::span{&finger, 1}));
+        };
+        auto const began = std::chrono::steady_clock::now();
+        for (;;)
+        {
+            double const share =
+                std::min(1.0, std::chrono::duration<double>(std::chrono::steady_clock::now() - began) / home_gesture_travel);
+            if (status const sent = finger_at(share, true); !sent)
+            {
+                return sent;
+            }
+            if (share >= 1.0)
+            {
+                break;
+            }
+            if (!pause(home_gesture_step))
+            {
+                return finger_at(share, false); // asked to stop: the finger lifts where it is
+            }
+        }
+        return finger_at(1.0, false);
+    }
+
+    // The phone's back gesture: a finger just inside the left edge drags
+    // right across about half the screen, rests and lifts.  iOS takes a
+    // steady edge pan; a flick that starts on the very edge is not one.
+    status remote_control::state::send_back()
+    {
+        if (std::ranges::any_of(down, [](auto const &finger) { return finger.has_value(); }))
+        {
+            return {}; // not while the user holds a finger down
+        }
+        int const held = orientation; // one answer for the whole gesture
+        int const start_u = static_cast<int>(std::lround(edge_back_start * full_scale));
+        int const start_v = full_scale / 2;
+        int const end_u = std::clamp(start_u + static_cast<int>(std::lround(edge_back_fraction * full_scale)), 0,
+                                     full_scale);
+        auto const finger_at = [&](double share, bool touching) -> status
+        {
+            auto const [x, y] = to_panel(held, start_u + static_cast<int>(std::lround((end_u - start_u) * share)),
+                                         start_v);
+            contact const finger{gesture_finger, x, y, touching};
+            return send_report(*input, touch_screen_service, touch_report(std::span{&finger, 1}));
+        };
+        auto const began = std::chrono::steady_clock::now();
+        for (;;)
+        {
+            double const share =
+                std::min(1.0, std::chrono::duration<double>(std::chrono::steady_clock::now() - began) / edge_back_travel);
+            if (status const sent = finger_at(share, true); !sent)
+            {
+                return sent;
+            }
+            if (share >= 1.0)
+            {
+                break;
+            }
+            if (!pause(edge_back_step))
+            {
+                return finger_at(share, false); // asked to stop: the finger lifts where it is
+            }
+        }
+        // held still at the end: the phone keeps seeing the finger down
+        auto const held_began = std::chrono::steady_clock::now();
+        while (std::chrono::steady_clock::now() - held_began < edge_back_hold)
+        {
+            if (status const sent = finger_at(1.0, true); !sent)
+            {
+                return sent;
+            }
+            if (!pause(edge_back_step))
+            {
+                return finger_at(1.0, false);
+            }
+        }
+        return finger_at(1.0, false);
+    }
+
     // A finger that stays down while the touchpad keeps sending movement; the
     // serve loop lifts it when nothing came for drag_rest.
     status remote_control::state::send_drag(command const &move)
@@ -1137,11 +1257,15 @@ namespace uxplay
             }
             return false;
         }
-        outcome<std::unique_ptr<remote_xpc_connection>> const buttons = directory->connect(button_service_name);
         if (!buttons)
         {
-            log::warning("remote control: the button was not pressed ({})", buttons.error().describe());
-            return false;
+            outcome<std::unique_ptr<remote_xpc_connection>> opened = directory->connect(button_service_name);
+            if (!opened)
+            {
+                log::warning("remote control: the button was not pressed ({})", opened.error().describe());
+                return false;
+            }
+            buttons = std::move(*opened);
         }
         status sent{};
         for (int press = 0; press < presses && sent; ++press)
@@ -1150,16 +1274,17 @@ namespace uxplay
             {
                 static_cast<void>(pause(double_press_gap));
             }
-            sent = (*buttons)->send(button_event(*code, button_down));
+            sent = buttons->send(button_event(*code, button_down));
             if (sent)
             {
                 static_cast<void>(pause(code->held));
-                sent = (*buttons)->send(button_event(*code, button_up));
+                sent = buttons->send(button_event(*code, button_up));
             }
         }
         if (!sent)
         {
             log::warning("remote control: the button was not pressed ({})", sent.error().describe());
+            buttons.reset(); // a connection that failed is opened anew next time
             return false;
         }
         return true;
@@ -1212,6 +1337,8 @@ namespace uxplay
             return send_gesture(next, scroll_travel, scroll_rest);
         case command::kind::swipe:
             return send_gesture(next, swipe_travel, std::chrono::milliseconds::zero());
+        case command::kind::edge_back:
+            return send_back();
         case command::kind::app_switcher:
             // Home pressed twice opens the App Switcher on every iPhone; the
             // swipe up and hold from the bottom is the way when the phone
@@ -1230,6 +1357,16 @@ namespace uxplay
         case command::kind::tap:
             return send_tap(next.usages);
         case command::kind::button:
+            if (next.button == phone_button::home)
+            {
+                // the phone's Home button; a phone that offers no button
+                // service gets the swipe up from the bottom edge instead
+                if (!press_button(phone_button::home))
+                {
+                    return send_home_gesture();
+                }
+                return {};
+            }
             press_button(next.button);
             return {};
         case command::kind::picture_changed:
@@ -1346,6 +1483,7 @@ namespace uxplay
         stream_running = false;
         input.reset();
         display.reset();
+        buttons.reset();
         directory.reset();
         orientation_service.reset();
         tunnel.reset();
@@ -1498,6 +1636,13 @@ namespace uxplay
         next.y = y;
         next.delta_x = delta_x;
         next.delta_y = delta_y;
+        impl->push(std::move(next));
+    }
+
+    void remote_control::back()
+    {
+        command next;
+        next.type = command::kind::edge_back;
         impl->push(std::move(next));
     }
 

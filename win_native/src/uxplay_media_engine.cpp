@@ -1284,8 +1284,16 @@ namespace uxplay
         std::scoped_lock lock{control_mutex};
         if (control)
         {
-            control->swipe(from->x, from->y, static_cast<int>(to->x) - static_cast<int>(from->x),
-                           static_cast<int>(to->y) - static_cast<int>(from->y));
+            if (from_left_edge)
+            {
+                // the phone's own back gesture (a steady edge pan), not a flick
+                control->back();
+            }
+            else
+            {
+                control->swipe(from->x, from->y, static_cast<int>(to->x) - static_cast<int>(from->x),
+                               static_cast<int>(to->y) - static_cast<int>(from->y));
+            }
         }
     }
 

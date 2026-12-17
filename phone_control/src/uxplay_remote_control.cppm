@@ -117,6 +117,10 @@ export namespace uxplay
         // A quick flick from (x, y) by (delta_x, delta_y): turns a page, shows
         // the next video, goes back.
         void swipe(std::uint16_t x, std::uint16_t y, int delta_x, int delta_y);
+        // The phone's back gesture: a finger just inside the left edge of the
+        // picture drags right across about half the screen, rests a moment
+        // and lifts (the way iOS goes back).
+        void back();
         // The App Switcher: a finger from the bottom edge of the picture goes
         // up a little less than half the screen, stays there a moment (the
         // phone shows its recent apps) and lifts.

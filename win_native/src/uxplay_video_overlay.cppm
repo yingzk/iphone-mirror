@@ -20,8 +20,9 @@ export namespace uxplay
     // Height of the window's own bars (the title bar across the top and the
     // phone buttons below the picture), in 96-DPI pixels.  Both bars have the
     // same height, so the picture centred between them in the window's client
-    // area sits exactly between them.
-    inline constexpr int chrome_bar_height_dip = 44;
+    // area sits exactly between them.  They have no background of their own:
+    // they fade in when the pointer comes over them and out when it leaves.
+    inline constexpr int chrome_bar_height_dip = 32;
     // Sent by the bottom bar's empty part to the video window: a finger went
     // down at the phone's bottom edge (a swipe up from the bottom).
     inline constexpr unsigned overlay_bottom_swipe_message = 0x8040; // WM_APP + 0x40
@@ -85,7 +86,9 @@ export namespace uxplay
 
         void set_model(overlay_model model);
 
-        // the pointer moved over the video: show the bar, restart the idle timer
+        // the pointer moved over the video (player bar) or over a persistent
+        // bar's edge of the window (title bar, bottom bar): show the bar,
+        // restart the idle timer
         void activity();
 
         // the owner moved, resized, changed DPI, was shown or hidden: follow it

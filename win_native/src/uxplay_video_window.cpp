@@ -424,6 +424,7 @@ namespace uxplay
         [[nodiscard]] std::optional<std::pair<double, double>> picture_fraction(POINT client, bool clamp) const;
         void apply_remote_control();
         void release_remote_input();
+        void begin_bottom_swipe();
         [[nodiscard]] bool control_key(bool pressed, WPARAM key, LPARAM details);
         [[nodiscard]] bool ime_active(bool &composing) const;
         void update_dim();
@@ -613,6 +614,32 @@ namespace uxplay
         // the middle of the pixel under the pointer
         return std::pair{std::clamp((client.x - picture.left + 0.5) / width, 0.0, 1.0),
                          std::clamp((client.y - picture.top + 0.5) / height, 0.0, 1.0)};
+    }
+
+    // A press on the phone's bottom edge (the bottom bar below the picture,
+    // or the picture's own bottom band): the finger goes down on the edge and
+    // follows the pointer up into the picture.
+    void video_window::state::begin_bottom_swipe()
+    {
+        if (!controlling() || pointer_pressed)
+        {
+            return;
+        }
+        POINT cursor{};
+        GetCursorPos(&cursor);
+        ScreenToClient(window, &cursor);
+        if (auto const position = picture_fraction(cursor, true); position)
+        {
+            pointer_pressed = true;
+            pointer_offset_y = bottom_swipe_start - position->second;
+            pointer_position = {position->first, bottom_swipe_start};
+            SetCapture(window);
+            SetTimer(window, pointer_hold_timer_id, pointer_hold_interval_ms, nullptr);
+            if (!detached && callbacks.on_pointer)
+            {
+                callbacks.on_pointer(pointer_action::press, pointer_position.first, pointer_position.second);
+            }
+        }
     }
 
     // Nothing stays pressed on the phone: the finger lifts, the keys are released.
@@ -2029,9 +2056,11 @@ namespace uxplay
             }
             if (controlling())
             {
-                // a finger goes down where the pointer is (nothing on the bars)
-                if (auto const position = picture_fraction(POINT{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)}, false);
-                    position)
+                // a finger goes down where the pointer is; below the picture
+                // (the bottom bar, whose buttons may not be showing) a press
+                // starts a swipe up from the phone's bottom edge
+                POINT const point{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
+                if (auto const position = picture_fraction(point, false); position)
                 {
                     pointer_pressed = true;
                     pointer_position = *position;
@@ -2051,6 +2080,25 @@ namespace uxplay
                         callbacks.on_pointer(pointer_action::press, pointer_position.first, pointer_position.second);
                     }
                 }
+                else
+                {
+                    RECT client{};
+                    GetClientRect(window, &client);
+                    int const bar = chrome_bar_pixels(window);
+                    if (point.y >= client.bottom - bar)
+                    {
+                        begin_bottom_swipe();
+                    }
+                    else if (point.y < bar)
+                    {
+                        // the title bar's empty part while it is not showing
+                        // (its buttons, when it shows, take the click themselves)
+                        POINT cursor{};
+                        GetCursorPos(&cursor);
+                        ReleaseCapture();
+                        SendMessageW(window, WM_NCLBUTTONDOWN, HTCAPTION, MAKELPARAM(cursor.x, cursor.y));
+                    }
+                }
                 return 0;
             }
             break;
@@ -2058,24 +2106,7 @@ namespace uxplay
             // the empty part of the bottom bar below the picture is the
             // phone's bottom edge: a finger goes down there and follows the
             // pointer up into the picture
-            if (controlling() && !pointer_pressed)
-            {
-                POINT cursor{};
-                GetCursorPos(&cursor);
-                ScreenToClient(window, &cursor);
-                if (auto const position = picture_fraction(cursor, true); position)
-                {
-                    pointer_pressed = true;
-                    pointer_offset_y = bottom_swipe_start - position->second;
-                    pointer_position = {position->first, bottom_swipe_start};
-                    SetCapture(window);
-                    SetTimer(window, pointer_hold_timer_id, pointer_hold_interval_ms, nullptr);
-                    if (!detached && callbacks.on_pointer)
-                    {
-                        callbacks.on_pointer(pointer_action::press, pointer_position.first, pointer_position.second);
-                    }
-                }
-            }
+            begin_bottom_swipe();
             return 0;
         case WM_LBUTTONUP:
             if (framing && framing_drag)
@@ -2402,6 +2433,30 @@ namespace uxplay
                 if (show_bar)
                 {
                     overlay->activity();
+                }
+            }
+            // the title bar and the bottom bar have no background and stay
+            // hidden: the pointer coming over their edge of the window shows them
+            if (!is_fullscreen.load() && !framing && !pointer_pressed && is_visible.load() &&
+                (title_bar || nav_bar))
+            {
+                RECT client{};
+                GetClientRect(window, &client);
+                int const bar = chrome_bar_pixels(window);
+                int const y = GET_Y_LPARAM(lparam);
+                if (y < bar)
+                {
+                    if (title_bar)
+                    {
+                        title_bar->activity();
+                    }
+                }
+                else if (y >= client.bottom - bar)
+                {
+                    if (nav_bar)
+                    {
+                        nav_bar->activity();
+                    }
                 }
             }
             if (is_fullscreen.load())
