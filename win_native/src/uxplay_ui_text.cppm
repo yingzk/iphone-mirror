@@ -122,7 +122,11 @@ export namespace uxplay
         control_failed_text,
         controlled, // {}: what the window shows (link and size)
         phone_home,
+        phone_back,
         app_switcher,
+        settings,
+        minimize_window,
+        close_window,
         // files dropped on the picture, to the iPhone's photo library
         drop_to_photos,
         drop_unsupported,

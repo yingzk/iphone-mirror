@@ -17,6 +17,23 @@ import uxplay_status;
 
 export namespace uxplay
 {
+    // Height of the window's own bars (the title bar across the top and the
+    // phone buttons below the picture), in 96-DPI pixels.  Both bars have the
+    // same height, so the picture centred between them in the window's client
+    // area sits exactly between them.
+    inline constexpr int chrome_bar_height_dip = 44;
+    // Sent by the bottom bar's empty part to the video window: a finger went
+    // down at the phone's bottom edge (a swipe up from the bottom).
+    inline constexpr unsigned overlay_bottom_swipe_message = 0x8040; // WM_APP + 0x40
+
+    // Which bar an overlay draws
+    enum class overlay_place
+    {
+        player,    // the fading bar over the picture (full screen)
+        title_bar, // the window's title bar: title, settings, minimise, close; drags the window
+        nav_bar    // below the picture: Back, Home, App Switcher; the empty part swipes up
+    };
+
     enum class overlay_command
     {
         toggle_fullscreen,
@@ -28,23 +45,28 @@ export namespace uxplay
         save_screenshot,
         open_menu,
         phone_home,
-        app_switcher
+        phone_back,
+        app_switcher,
+        minimize_window,
+        close_window
     };
 
-    // what the bar shows
+    // what the bars show
     struct overlay_model
     {
         std::wstring transport; // "USB" / "Wi-Fi"; empty while waiting
         std::wstring detail;    // e.g. "664 × 1440"
+        std::wstring title;     // the title bar text
         bool prefer_usb_link = true;
         bool fullscreen = false;
         bool muted = false;
         bool offer_data_guard = false;
         bool offer_enable_adapter = false;
-        // while the phone is controlled: a thin bar at the top with the
-        // phone's own commands (Home, App Switcher, screenshot, menu) and a
-        // drag area; the player's bar stays away then
+        // controlling the phone: the player bar shows the phone's commands
+        // and the bottom bar's buttons are active (dimmed otherwise)
         bool phone_mode = false;
+        // the title bar and the bottom bar are shown (windowed, visible, not framing)
+        bool chrome_visible = false;
 
         bool operator==(overlay_model const &other) const = default;
     };
@@ -54,7 +76,8 @@ export namespace uxplay
     public:
         // owner_window: HWND of the video window
         static outcome<std::unique_ptr<video_overlay>> create(void *owner_window,
-                                                              std::function<void(overlay_command command)> on_command);
+                                                              std::function<void(overlay_command command)> on_command,
+                                                              overlay_place place = overlay_place::player);
 
         ~video_overlay();
         video_overlay(video_overlay const &) = delete;

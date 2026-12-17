@@ -7,6 +7,7 @@ module;
 #include <windowsx.h>
 #include <d2d1.h>
 #include <dwrite.h>
+#include <dwmapi.h>
 #include <wrl/client.h>
 
 module uxplay_video_overlay;
@@ -36,10 +37,12 @@ namespace uxplay
         constexpr UINT notice_hold_ms = 1800;
         constexpr float notice_height = 40.0F;
         constexpr float notice_padding = 20.0F;
-        constexpr float notice_top_margin = 24.0F;
+        constexpr float notice_top_margin = 60.0F; // below the title bar
 
         // layout in device-independent pixels (scaled by the owner's DPI)
-        constexpr float bar_height = 84.0F;
+        constexpr float bar_height = 84.0F; // the player bar in full screen
+        // the resize edge of the window, as WM_NCHITTEST takes it in the window
+        constexpr float resize_edge = 8.0F;
         constexpr float row_height = 36.0F;
         constexpr float bottom_margin = 16.0F;
         constexpr float side_margin = 20.0F;
@@ -61,11 +64,14 @@ namespace uxplay
         constexpr std::wstring_view glyph_more = L"";
         constexpr std::wstring_view glyph_shield = L"";
 
-        // "Camera" in both icon fonts
-        constexpr std::wstring_view glyph_camera = L"";
         // "Home" and "TaskView" in both icon fonts
         constexpr std::wstring_view glyph_home = L"";
         constexpr std::wstring_view glyph_app_switcher = L"";
+        // "Back", "Settings", "ChromeMinimize" and "ChromeClose" in both icon fonts
+        constexpr std::wstring_view glyph_back = L"";
+        constexpr std::wstring_view glyph_settings = L"";
+        constexpr std::wstring_view glyph_minimize = L"";
+        constexpr std::wstring_view glyph_close = L"";
 
         enum class element
         {
@@ -79,7 +85,11 @@ namespace uxplay
             more,
             fullscreen,
             home,
-            app_switcher
+            back,
+            app_switcher,
+            settings,
+            minimize,
+            close
         };
 
         struct hit_box
@@ -113,6 +123,7 @@ namespace uxplay
     {
         HWND owner = nullptr;
         HWND window = nullptr;
+        overlay_place place = overlay_place::player;
         std::function<void(overlay_command command)> on_command;
         overlay_model model;
 
@@ -166,10 +177,15 @@ namespace uxplay
                        DWRITE_TEXT_ALIGNMENT alignment);
         float button_width(std::wstring_view fallback_label) const;
         void draw_icon_button(element id, std::wstring_view glyph, std::wstring_view fallback_label, float right,
-                              float top, float &consumed_left);
+                              float top, float &consumed_left, bool enabled = true);
+        void draw_title_bar(float width, float height);
+        void draw_nav_bar(float width, float height);
+        void finish_draw();
         void draw();
         void present();
         void follow_owner();
+        void update_persistent();
+        LRESULT edge_hit(LPARAM lparam) const;
         void show();
         void begin_fade_out();
         void hide_now();
@@ -375,25 +391,99 @@ namespace uxplay
     }
 
     void video_overlay::state::draw_icon_button(element id, std::wstring_view glyph, std::wstring_view fallback_label,
-                                                float right, float top, float &consumed_left)
+                                                float right, float top, float &consumed_left, bool enabled)
     {
         float const width = button_width(fallback_label);
         D2D1_RECT_F const rect{right - width, top, right, top + row_height};
-        if (hovered == id || pressed == id)
+        if (enabled && (hovered == id || pressed == id))
         {
             brush->SetColor(white(pressed == id ? 0.28F : 0.16F));
             target->FillRoundedRectangle(rounded(rect, row_height / 2.0F), brush.Get());
         }
+        D2D1_COLOR_F const color = white(enabled ? 0.95F : 0.32F);
         if (icon_format != nullptr)
         {
-            draw_text(glyph, icon_format.Get(), rect, white(0.95F), DWRITE_TEXT_ALIGNMENT_CENTER);
+            draw_text(glyph, icon_format.Get(), rect, color, DWRITE_TEXT_ALIGNMENT_CENTER);
         }
         else
         {
-            draw_text(fallback_label, button_format.Get(), rect, white(0.95F), DWRITE_TEXT_ALIGNMENT_CENTER);
+            draw_text(fallback_label, button_format.Get(), rect, color, DWRITE_TEXT_ALIGNMENT_CENTER);
         }
-        boxes.push_back(hit_box{id, rect});
+        if (enabled)
+        {
+            boxes.push_back(hit_box{id, rect});
+        }
         consumed_left = rect.left;
+    }
+
+    void video_overlay::state::finish_draw()
+    {
+        HRESULT const result = target->EndDraw();
+        if (result == D2DERR_RECREATE_TARGET)
+        {
+            if (status const recreated = create_target(); !recreated)
+            {
+                log::warning("control bar: {}", recreated.error().describe());
+            }
+        }
+        drawn_dpi = dpi;
+    }
+
+    // The title bar: dark, the window title on the left, the window buttons on
+    // the right (settings opens the menu, then minimise and close).
+    void video_overlay::state::draw_title_bar(float width, float height)
+    {
+        brush->SetColor(rgba(0.10F, 0.10F, 0.11F, 1.0F));
+        target->FillRectangle(D2D1_RECT_F{0.0F, 0.0F, width, height}, brush.Get());
+        brush->SetColor(white(0.08F));
+        target->FillRectangle(D2D1_RECT_F{0.0F, height - 1.0F, width, height}, brush.Get());
+
+        float const top = (height - row_height) / 2.0F;
+        float right = width - side_margin / 2.0F;
+        float edge = right;
+        std::wstring_view const close_label = ui_string(ui_text::close_window);
+        std::wstring_view const minimize_label = ui_string(ui_text::minimize_window);
+        std::wstring_view const settings_label = ui_string(ui_text::settings);
+        draw_icon_button(element::close, glyph_close, close_label, right, top, edge);
+        right = edge - icon_gap;
+        draw_icon_button(element::minimize, glyph_minimize, minimize_label, right, top, edge);
+        right = edge - icon_gap;
+        draw_icon_button(element::settings, glyph_settings, settings_label, right, top, edge);
+        float const title_right = std::max(edge - gap, side_margin);
+        if (!model.title.empty() && title_right > side_margin)
+        {
+            draw_text(model.title, button_format.Get(), D2D1_RECT_F{side_margin, 0.0F, title_right, height},
+                      white(0.86F), DWRITE_TEXT_ALIGNMENT_LEADING);
+        }
+    }
+
+    // The bottom bar: the phone's Back, Home and App Switcher buttons, centred.
+    void video_overlay::state::draw_nav_bar(float width, float height)
+    {
+        brush->SetColor(rgba(0.10F, 0.10F, 0.11F, 1.0F));
+        target->FillRectangle(D2D1_RECT_F{0.0F, 0.0F, width, height}, brush.Get());
+        brush->SetColor(white(0.08F));
+        target->FillRectangle(D2D1_RECT_F{0.0F, 0.0F, width, 1.0F}, brush.Get());
+
+        float const top = (height - row_height) / 2.0F;
+        bool const active = model.phone_mode; // the buttons work only while controlling
+        std::wstring_view const back_label = ui_string(ui_text::phone_back);
+        std::wstring_view const home_label = ui_string(ui_text::phone_home);
+        std::wstring_view const switcher_label = ui_string(ui_text::app_switcher);
+        float const back_width = button_width(back_label);
+        float const home_width = button_width(home_label);
+        float const switcher_width = button_width(switcher_label);
+        float const spacing = gap * 2.0F;
+        float left = std::max((width - back_width - home_width - switcher_width - 2.0F * spacing) / 2.0F, 0.0F);
+        auto const place_button = [&](element id, std::wstring_view glyph, std::wstring_view label, float button)
+        {
+            float consumed = left + button;
+            draw_icon_button(id, glyph, label, left + button, top, consumed, active);
+            left += button + spacing;
+        };
+        place_button(element::back, glyph_back, back_label, back_width);
+        place_button(element::home, glyph_home, home_label, home_width);
+        place_button(element::app_switcher, glyph_app_switcher, switcher_label, switcher_width);
     }
 
     void video_overlay::state::draw()
@@ -415,6 +505,18 @@ namespace uxplay
         target->BeginDraw();
         target->Clear(rgba(0.0F, 0.0F, 0.0F, 0.0F));
 
+        if (place == overlay_place::title_bar)
+        {
+            draw_title_bar(width, height);
+            finish_draw();
+            return;
+        }
+        if (place == overlay_place::nav_bar)
+        {
+            draw_nav_bar(width, height);
+            finish_draw();
+            return;
+        }
         if (model.phone_mode)
         {
             // top bar: dark at the top, fading out downwards
@@ -435,7 +537,6 @@ namespace uxplay
             float const top = bottom_margin;
             std::wstring_view const home_label = ui_string(ui_text::phone_home);
             std::wstring_view const switcher_label = ui_string(ui_text::app_switcher);
-            std::wstring_view const capture_label = ui_string(ui_text::screenshot);
             std::wstring_view const more_label = ui_string(ui_text::more);
             // buttons from the left; the rest of the bar is a drag area
             float left = side_margin;
@@ -445,20 +546,9 @@ namespace uxplay
             right = left + button_width(switcher_label);
             draw_icon_button(element::app_switcher, glyph_app_switcher, switcher_label, right, top, left);
             left = right + icon_gap;
-            right = left + button_width(capture_label);
-            draw_icon_button(element::capture, glyph_camera, capture_label, right, top, left);
-            left = right + icon_gap;
             right = left + button_width(more_label);
             draw_icon_button(element::more, glyph_more, more_label, right, top, left);
-            HRESULT const result = target->EndDraw();
-            if (result == D2DERR_RECREATE_TARGET)
-            {
-                if (status const recreated = create_target(); !recreated)
-                {
-                    log::warning("control bar: {}", recreated.error().describe());
-                }
-            }
-            drawn_dpi = dpi;
+            finish_draw();
             return;
         }
 
@@ -488,7 +578,6 @@ namespace uxplay
             ui_string(model.fullscreen ? ui_text::exit_full_screen : ui_text::full_screen);
         std::wstring_view const more_label = ui_string(ui_text::more);
         std::wstring_view const mute_label = ui_string(model.muted ? ui_text::unmute : ui_text::mute);
-        std::wstring_view const capture_label = ui_string(ui_text::screenshot);
         std::wstring_view const prefer_usb_label = ui_string(ui_text::prefer_usb_link);
         std::wstring_view const wifi_only_label = ui_string(ui_text::wifi_only);
         float const segment_one = text_width(prefer_usb_label, button_format.Get()) + 2.0F * text_padding;
@@ -499,7 +588,7 @@ namespace uxplay
             return text_width(label, button_format.Get()) + chip_icon_width + 6.0F + 2.0F * chip_padding;
         };
         float const icons_width = button_width(fullscreen_label) + button_width(more_label) +
-                                  button_width(mute_label) + button_width(capture_label) + 3.0F * icon_gap;
+                                  button_width(mute_label) + 2.0F * icon_gap;
         float chips_width = 0.0F;
         if (model.offer_enable_adapter)
         {
@@ -533,8 +622,6 @@ namespace uxplay
         draw_icon_button(element::more, glyph_more, more_label, right, top, left_edge);
         right = left_edge - icon_gap;
         draw_icon_button(element::mute, model.muted ? glyph_mute : glyph_volume, mute_label, right, top, left_edge);
-        right = left_edge - icon_gap;
-        draw_icon_button(element::capture, glyph_camera, capture_label, right, top, left_edge);
         right = left_edge - gap;
 
         if (show_segmented)
@@ -617,15 +704,7 @@ namespace uxplay
             }
         }
 
-        HRESULT const result = target->EndDraw();
-        if (result == D2DERR_RECREATE_TARGET)
-        {
-            if (status const recreated = create_target(); !recreated)
-            {
-                log::warning("control bar: {}", recreated.error().describe());
-            }
-        }
-        drawn_dpi = dpi;
+        finish_draw();
     }
 
     void video_overlay::state::present()
@@ -655,14 +734,29 @@ namespace uxplay
         POINT origin{0, 0};
         ClientToScreen(owner, &origin);
         dpi = static_cast<float>(GetDpiForWindow(owner));
-        int const height = std::min(static_cast<int>(client.bottom), static_cast<int>(std::lround(bar_height * dpi / 96.0F)));
+        int const bar_pixels =
+            place == overlay_place::player
+                ? static_cast<int>(std::lround(bar_height * dpi / 96.0F))
+                : MulDiv(chrome_bar_height_dip, static_cast<int>(GetDpiForWindow(owner)), 96);
+        int const height = std::min(static_cast<int>(client.bottom), bar_pixels);
         int const width = static_cast<int>(client.right);
         if (width <= 0 || height <= 0)
         {
             hide_now();
             return;
         }
-        position = POINT{origin.x, model.phone_mode ? origin.y : origin.y + client.bottom - height};
+        if (place == overlay_place::title_bar)
+        {
+            position = POINT{origin.x, origin.y};
+        }
+        else if (place == overlay_place::nav_bar)
+        {
+            position = POINT{origin.x, origin.y + client.bottom - height};
+        }
+        else
+        {
+            position = POINT{origin.x, model.phone_mode ? origin.y : origin.y + client.bottom - height};
+        }
         ensure_surface(width, height);
         if (shown)
         {
@@ -674,8 +768,37 @@ namespace uxplay
         }
     }
 
+    // The title bar and the bottom bar stay while the window is windowed and
+    // showing the picture (not while framing a crop, not in full screen).
+    void video_overlay::state::update_persistent()
+    {
+        if (!model.chrome_visible || !IsWindowVisible(owner) || IsIconic(owner) != FALSE)
+        {
+            hide_now();
+            return;
+        }
+        if (!shown)
+        {
+            shown = true;
+            alpha = 255;
+            fading_out = false;
+            follow_owner();
+            draw();
+            present();
+            ShowWindow(window, SW_SHOWNOACTIVATE);
+        }
+        else
+        {
+            follow_owner();
+        }
+    }
+
     void video_overlay::state::show()
     {
+        if (place != overlay_place::player)
+        {
+            return; // the persistent bars are shown and hidden with the model
+        }
         if (!IsWindowVisible(owner) || IsIconic(owner) != FALSE)
         {
             return;
@@ -737,6 +860,68 @@ namespace uxplay
         return element::none;
     }
 
+    // What a press on a persistent bar's empty part means: a resize edge of
+    // the window (the same edges its WM_NCHITTEST has), HTCAPTION for a drag,
+    // or HTCLIENT on the bottom bar while controlling, where the bar is the
+    // phone's bottom edge and a swipe up starts.
+    LRESULT video_overlay::state::edge_hit(LPARAM lparam) const
+    {
+        float const x = static_cast<float>(GET_X_LPARAM(lparam)) * 96.0F / dpi;
+        float const y = static_cast<float>(GET_Y_LPARAM(lparam)) * 96.0F / dpi;
+        float const width = static_cast<float>(pixel_width) * 96.0F / dpi;
+        float const height = static_cast<float>(pixel_height) * 96.0F / dpi;
+        bool const left = x < resize_edge;
+        bool const right = x >= width - resize_edge;
+        bool const top = y < resize_edge;
+        bool const bottom = y >= height - resize_edge;
+        if (place == overlay_place::title_bar)
+        {
+            if (top && left)
+            {
+                return HTTOPLEFT;
+            }
+            if (top && right)
+            {
+                return HTTOPRIGHT;
+            }
+            if (left)
+            {
+                return HTLEFT;
+            }
+            if (right)
+            {
+                return HTRIGHT;
+            }
+            if (top)
+            {
+                return HTTOP;
+            }
+            return HTCAPTION;
+        }
+        // the bottom bar
+        if (bottom && left)
+        {
+            return HTBOTTOMLEFT;
+        }
+        if (bottom && right)
+        {
+            return HTBOTTOMRIGHT;
+        }
+        if (left)
+        {
+            return HTLEFT;
+        }
+        if (right)
+        {
+            return HTRIGHT;
+        }
+        if (bottom)
+        {
+            return model.phone_mode ? HTCLIENT : HTBOTTOM;
+        }
+        return model.phone_mode ? HTCLIENT : HTCAPTION;
+    }
+
     void video_overlay::state::run(element id)
     {
         if (!on_command)
@@ -778,8 +963,20 @@ namespace uxplay
         case element::home:
             on_command(overlay_command::phone_home);
             break;
+        case element::back:
+            on_command(overlay_command::phone_back);
+            break;
         case element::app_switcher:
             on_command(overlay_command::app_switcher);
+            break;
+        case element::settings:
+            on_command(overlay_command::open_menu);
+            break;
+        case element::minimize:
+            on_command(overlay_command::minimize_window);
+            break;
+        case element::close:
+            on_command(overlay_command::close_window);
             break;
         case element::none:
             break;
@@ -793,6 +990,37 @@ namespace uxplay
         case WM_MOUSEACTIVATE:
             return MA_NOACTIVATE; // keep keyboard focus (F11, Esc) on the video window
         case WM_SETCURSOR:
+            if (place != overlay_place::player)
+            {
+                if (hovered != element::none)
+                {
+                    SetCursor(LoadCursorW(nullptr, IDC_HAND));
+                    return TRUE;
+                }
+                POINT cursor{};
+                GetCursorPos(&cursor);
+                ScreenToClient(window, &cursor);
+                LRESULT const code = edge_hit(MAKELPARAM(cursor.x, cursor.y));
+                wchar_t const *shape = IDC_ARROW;
+                if (code == HTTOP || code == HTBOTTOM)
+                {
+                    shape = IDC_SIZENS;
+                }
+                else if (code == HTLEFT || code == HTRIGHT)
+                {
+                    shape = IDC_SIZEWE;
+                }
+                else if (code == HTTOPLEFT || code == HTBOTTOMRIGHT)
+                {
+                    shape = IDC_SIZENWSE;
+                }
+                else if (code == HTTOPRIGHT || code == HTBOTTOMLEFT)
+                {
+                    shape = IDC_SIZENESW;
+                }
+                SetCursor(LoadCursorW(nullptr, shape));
+                return TRUE;
+            }
             SetCursor(LoadCursorW(nullptr, hovered != element::none ? IDC_HAND : IDC_ARROW));
             return TRUE;
         case WM_MOUSEMOVE:
@@ -825,10 +1053,31 @@ namespace uxplay
                 draw();
                 present();
             }
-            SetTimer(window, idle_timer_id, idle_hide_ms, nullptr);
+            if (place == overlay_place::player)
+            {
+                SetTimer(window, idle_timer_id, idle_hide_ms, nullptr);
+            }
             return 0;
         case WM_LBUTTONDOWN:
-            if (model.phone_mode && hit(lparam) == element::none)
+            if (place != overlay_place::player && hit(lparam) == element::none)
+            {
+                // the empty part of a persistent bar: a resize edge, the
+                // phone's bottom edge (bottom bar, swipe up), or a drag
+                LRESULT const code = edge_hit(lparam);
+                POINT cursor{};
+                GetCursorPos(&cursor);
+                ReleaseCapture(); // the loop takes the mouse only when nothing holds it
+                if (code == HTCLIENT)
+                {
+                    SendMessageW(owner, overlay_bottom_swipe_message, 0, 0);
+                }
+                else
+                {
+                    SendMessageW(owner, WM_NCLBUTTONDOWN, static_cast<WPARAM>(code), MAKELPARAM(cursor.x, cursor.y));
+                }
+                return 0;
+            }
+            if (place == overlay_place::player && model.phone_mode && hit(lparam) == element::none)
             {
                 // the empty part of the top bar drags the video window
                 POINT cursor{};
@@ -860,6 +1109,10 @@ namespace uxplay
             run(element::more);
             return 0;
         case WM_TIMER:
+            if (place != overlay_place::player)
+            {
+                break; // persistent bars have no timers
+            }
             if (wparam == idle_timer_id)
             {
                 KillTimer(window, idle_timer_id);
@@ -975,15 +1228,15 @@ namespace uxplay
         POINT origin{0, 0};
         ClientToScreen(owner, &origin);
         float const scale = static_cast<float>(GetDpiForWindow(owner)) / 96.0F;
-        POINT place{origin.x + (static_cast<int>(client.right) - notice_pixel_width) / 2,
-                    origin.y + static_cast<int>(std::lround(notice_top_margin * scale))};
+        POINT notice_place{origin.x + (static_cast<int>(client.right) - notice_pixel_width) / 2,
+                           origin.y + static_cast<int>(std::lround(notice_top_margin * scale))};
         BLENDFUNCTION blend{};
         blend.BlendOp = AC_SRC_OVER;
         blend.SourceConstantAlpha = static_cast<BYTE>(std::clamp(notice_alpha, 0, 255));
         blend.AlphaFormat = AC_SRC_ALPHA;
         POINT source{0, 0};
         SIZE size{notice_pixel_width, notice_pixel_height};
-        UpdateLayeredWindow(notice_window, nullptr, &place, &size, notice_dc, &source, 0, &blend, ULW_ALPHA);
+        UpdateLayeredWindow(notice_window, nullptr, &notice_place, &size, notice_dc, &source, 0, &blend, ULW_ALPHA);
     }
 
     void video_overlay::state::show_notice(std::wstring_view text)
@@ -1090,10 +1343,12 @@ namespace uxplay
     video_overlay::~video_overlay() = default;
 
     outcome<std::unique_ptr<video_overlay>> video_overlay::create(void *owner_window,
-                                                                  std::function<void(overlay_command command)> on_command)
+                                                                  std::function<void(overlay_command command)> on_command,
+                                                                  overlay_place place)
     {
         auto created = std::make_unique<state>();
         created->owner = static_cast<HWND>(owner_window);
+        created->place = place;
         created->on_command = std::move(on_command);
         if (status const resources = created->create_resources(); !resources)
         {
@@ -1120,6 +1375,10 @@ namespace uxplay
             return std::unexpected(make_win32_failure("CreateWindowExW(control bar)", GetLastError()));
         }
         created->window = window;
+        // the same rounded corners as the window the bar lies on
+        DWORD const round_corners = 2; // DWMWCP_ROUND
+        constexpr DWORD window_corner_preference = 33; // DWMWA_WINDOW_CORNER_PREFERENCE
+        DwmSetWindowAttribute(window, window_corner_preference, &round_corners, sizeof(round_corners));
         return std::unique_ptr<video_overlay>{new video_overlay{std::move(created)}};
     }
 
@@ -1130,6 +1389,10 @@ namespace uxplay
             return;
         }
         impl->model = std::move(model);
+        if (impl->place != overlay_place::player)
+        {
+            impl->update_persistent();
+        }
         if (impl->shown)
         {
             impl->draw();
@@ -1144,13 +1407,20 @@ namespace uxplay
 
     void video_overlay::owner_changed()
     {
-        if (impl->shown)
+        if (impl->place != overlay_place::player)
         {
-            impl->follow_owner();
+            impl->update_persistent();
         }
-        if (!IsWindowVisible(impl->owner) || IsIconic(impl->owner) != FALSE)
+        else
         {
-            impl->hide_now();
+            if (impl->shown)
+            {
+                impl->follow_owner();
+            }
+            if (!IsWindowVisible(impl->owner) || IsIconic(impl->owner) != FALSE)
+            {
+                impl->hide_now();
+            }
         }
         impl->place_notice(); // follows the owner, or goes with it
     }
@@ -1158,7 +1428,10 @@ namespace uxplay
     void video_overlay::hide()
     {
         impl->hide_now();
-        impl->hide_notice();
+        if (impl->place == overlay_place::player)
+        {
+            impl->hide_notice();
+        }
     }
 
     void video_overlay::notice(std::wstring text)

@@ -49,6 +49,7 @@ namespace uxplay
         // A press this close to the picture's bottom edge (share of its
         // height) starts on the edge itself, where the phone's swipe up from
         // the bottom begins; just inside the edge, as a real finger does.
+        // The empty part of the bottom bar below the picture is the same edge.
         constexpr double bottom_swipe_band = 0.03;
         constexpr double bottom_swipe_start = 0.997;
         // same idle time as the control bar (media-player behaviour)
@@ -130,6 +131,14 @@ namespace uxplay
         RECT monitor_rect(HWND window, bool work_area)
         {
             return monitor_rect(MonitorFromWindow(window, MONITOR_DEFAULTTOPRIMARY), work_area);
+        }
+
+        // The height of the title bar (top) and of the phone's button bar
+        // (bottom) in pixels for the window's DPI; both are the same height
+        // (chrome_bar_height_dip), so the centred picture fits between them.
+        int chrome_bar_pixels(HWND window)
+        {
+            return MulDiv(chrome_bar_height_dip, static_cast<int>(GetDpiForWindow(window)), 96);
         }
 
         using settings::store_number;
@@ -360,7 +369,9 @@ namespace uxplay
         std::atomic<bool> control_ready{false};
         std::wstring stream_transport; // guarded by text_mutex
         std::wstring stream_detail;    // guarded by text_mutex
-        std::unique_ptr<video_overlay> overlay; // UI thread only
+        std::unique_ptr<video_overlay> overlay; // UI thread only: the fading bar in full screen
+        std::unique_ptr<video_overlay> title_bar; // UI thread only: the window's title bar
+        std::unique_ptr<video_overlay> nav_bar;   // UI thread only: Back, Home, App Switcher below the picture
         IDropTarget *drop = nullptr;            // UI thread only (OLE keeps it until RevokeDragDrop)
         bool ole_initialized = false;
         // a translucent dark window over the picture while the phone is
@@ -400,6 +411,9 @@ namespace uxplay
         // UI thread only: remote control
         bool pointer_pressed = false;           // the left button is a finger on the phone
         std::pair<double, double> pointer_position{}; // where it was last, as fractions of the picture
+        // a swipe up from the bottom starts on the phone's bottom edge: the
+        // finger stays there until the pointer rises above where it pressed
+        double pointer_offset_y = 0.0;
         std::vector<std::uint8_t> held_keys;    // HID usages down on the phone
         // the Esc press that is down now was the window's (it left full screen
         // or cancelled a frame): its auto-repeat and its release are not keys
@@ -416,6 +430,7 @@ namespace uxplay
         void destroy_dim();
 
         [[nodiscard]] RECT picture_rectangle() const;
+        void owner_changed_overlays();
         void begin_framing();
         void end_framing();
         void update_frame();
@@ -474,10 +489,7 @@ namespace uxplay
         is_fullscreen.store(true);
         SetTimer(window, cursor_timer_id, cursor_hide_delay_ms, nullptr);
         refresh_overlay();
-        if (overlay)
-        {
-            overlay->owner_changed();
-        }
+        owner_changed_overlays();
         if (!detached && callbacks.on_fullscreen_changed)
         {
             callbacks.on_fullscreen_changed(true);
@@ -505,10 +517,7 @@ namespace uxplay
             place_for_video(true);
         }
         refresh_overlay();
-        if (overlay)
-        {
-            overlay->owner_changed();
-        }
+        owner_changed_overlays();
         if (!detached && callbacks.on_fullscreen_changed)
         {
             callbacks.on_fullscreen_changed(false);
@@ -567,6 +576,23 @@ namespace uxplay
         return control_ready.load() && !framing && is_visible.load();
     }
 
+    // The window moved, resized, changed DPI or full screen: the bars follow.
+    void video_window::state::owner_changed_overlays()
+    {
+        if (overlay)
+        {
+            overlay->owner_changed();
+        }
+        if (title_bar)
+        {
+            title_bar->owner_changed();
+        }
+        if (nav_bar)
+        {
+            nav_bar->owner_changed();
+        }
+    }
+
     // A client position as fractions of the picture.  Outside the picture (the
     // bars of a window with another shape) it is nothing, or the nearest
     // position on it when `clamp` is set (a drag that left the picture).
@@ -594,6 +620,7 @@ namespace uxplay
     {
         if (std::exchange(pointer_pressed, false))
         {
+            pointer_offset_y = 0.0;
             KillTimer(window, pointer_hold_timer_id);
             if (GetCapture() == window)
             {
@@ -825,6 +852,7 @@ namespace uxplay
         {
             overlay->hide(); // the control bar would take the clicks at the bottom
         }
+        refresh_overlay(); // the title bar and the bottom bar would take the clicks too
         show_cursor_again();
         KillTimer(window, cursor_timer_id);
         SetWindowTextW(window, std::wstring{ui_string(ui_text::crop_select_hint)}.c_str());
@@ -861,6 +889,7 @@ namespace uxplay
             title = pending_title;
         }
         SetWindowTextW(window, title.c_str());
+        refresh_overlay(); // the title bar and the bottom bar come back
         SetCursor(LoadCursorW(nullptr, IDC_ARROW));
     }
 
@@ -1008,6 +1037,9 @@ namespace uxplay
         for (int attempt = 0; attempt < 2; ++attempt)
         {
             UINT const dpi = GetDpiForWindow(window);
+            // the title bar and the bottom bar stay outside the picture
+            int const bars = 2 * MulDiv(chrome_bar_height_dip, static_cast<int>(dpi), 96);
+            double const picture_height_limit = std::max(work_height - bars, 1.0);
             double scale = 0.0;
             if (landscape)
             {
@@ -1021,12 +1053,12 @@ namespace uxplay
             }
             else
             {
-                scale = work_height * portrait_fraction.value_or(portrait_height_fraction) / video_height;
+                scale = picture_height_limit * portrait_fraction.value_or(portrait_height_fraction) / video_height;
             }
             scale = std::min({scale, work_width * largest_fraction / video_width,
-                              work_height * largest_fraction / video_height});
+                              picture_height_limit * largest_fraction / video_height});
             RECT client{0, 0, static_cast<LONG>(std::lround(video_width * scale)),
-                        static_cast<LONG>(std::lround(video_height * scale))};
+                        static_cast<LONG>(std::lround(video_height * scale)) + bars};
             if ((style & WS_CAPTION) == WS_CAPTION)
             {
                 AdjustWindowRectExForDpi(&client, style, FALSE, 0, dpi);
@@ -1067,32 +1099,38 @@ namespace uxplay
         int const frame_height = frame.bottom - frame.top;
         double const aspect = static_cast<double>(video_width) / video_height;
         int const minimum_edge = MulDiv(minimum_client_edge, static_cast<int>(dpi), 96);
-        int client_width = std::max(static_cast<int>(outer.right - outer.left) - frame_width, 1);
-        int client_height = std::max(static_cast<int>(outer.bottom - outer.top) - frame_height, 1);
+        // the title bar and the bottom bar stay outside the picture
+        int const bars = 2 * MulDiv(chrome_bar_height_dip, static_cast<int>(dpi), 96);
+        int const client_width_now = std::max(static_cast<int>(outer.right - outer.left) - frame_width, 1);
+        int const client_height_now = std::max(static_cast<int>(outer.bottom - outer.top) - frame_height, 1);
 
         bool const height_leads = edge == WMSZ_TOP || edge == WMSZ_BOTTOM;
+        int picture_width = client_width_now;
+        int picture_height = std::max(client_height_now - bars, 1);
         if (height_leads)
         {
-            client_width = static_cast<int>(std::lround(client_height * aspect));
+            picture_width = static_cast<int>(std::lround(picture_height * aspect));
         }
         else
         {
-            client_height = static_cast<int>(std::lround(client_width / aspect));
+            picture_height = static_cast<int>(std::lround(picture_width / aspect));
         }
-        // the shorter edge decides the minimum size
-        if (std::min(client_width, client_height) < minimum_edge)
+        // the shorter edge of the picture decides the minimum size
+        if (std::min(picture_width, picture_height) < minimum_edge)
         {
             if (aspect >= 1.0)
             {
-                client_height = minimum_edge;
-                client_width = static_cast<int>(std::lround(client_height * aspect));
+                picture_height = minimum_edge;
+                picture_width = static_cast<int>(std::lround(picture_height * aspect));
             }
             else
             {
-                client_width = minimum_edge;
-                client_height = static_cast<int>(std::lround(client_width / aspect));
+                picture_width = minimum_edge;
+                picture_height = static_cast<int>(std::lround(picture_width / aspect));
             }
         }
+        int const client_width = picture_width;
+        int const client_height = picture_height + bars;
         int const outer_width = client_width + frame_width;
         int const outer_height = client_height + frame_height;
         // the edge or corner being dragged moves; the opposite one stays
@@ -1155,8 +1193,11 @@ namespace uxplay
         }
         else
         {
-            portrait_fraction =
-                std::clamp((client.bottom - client.top) / work_height, smallest_fraction, largest_fraction);
+            // the bars are not part of the picture's size (the same share
+            // place_for_video takes of the work area without the bars)
+            double const picture_height = std::max((client.bottom - client.top) - 2.0 * chrome_bar_pixels(window), 1.0);
+            double const picture_height_limit = std::max(work_height - 2.0 * chrome_bar_pixels(window), 1.0);
+            portrait_fraction = std::clamp(picture_height / picture_height_limit, smallest_fraction, largest_fraction);
             store_number(setting_portrait_size,
                          static_cast<std::uint32_t>(std::lround(*portrait_fraction * 1000.0)));
         }
@@ -1473,6 +1514,7 @@ namespace uxplay
             std::scoped_lock lock{text_mutex};
             model.transport = stream_transport;
             model.detail = stream_detail;
+            model.title = status_text;
         }
         model.prefer_usb_link = prefer_usb_link.load();
         model.fullscreen = is_fullscreen.load();
@@ -1480,7 +1522,17 @@ namespace uxplay
         model.offer_data_guard = data_guard_offer.load();
         model.offer_enable_adapter = enable_adapter_offer.load();
         model.phone_mode = controlling();
-        overlay->set_model(std::move(model));
+        // the title bar and the bottom bar belong to the windowed picture
+        model.chrome_visible = is_visible.load() && !is_fullscreen.load() && !framing;
+        overlay->set_model(model);
+        if (title_bar)
+        {
+            title_bar->set_model(model);
+        }
+        if (nav_bar)
+        {
+            nav_bar->set_model(std::move(model));
+        }
     }
 
     void video_window::state::on_overlay_command(overlay_command command)
@@ -1521,10 +1573,26 @@ namespace uxplay
                 callbacks.on_home_button();
             }
             break;
+        case overlay_command::phone_back:
+            // the phone's back gesture: a swipe from the left edge
+            if (controlling() && !detached && callbacks.on_swipe)
+            {
+                callbacks.on_swipe(swipe_action::previous_left, 0.0, 0.5);
+            }
+            break;
         case overlay_command::app_switcher:
             if (!detached && callbacks.on_app_switcher)
             {
                 callbacks.on_app_switcher();
+            }
+            break;
+        case overlay_command::minimize_window:
+            ShowWindow(window, SW_MINIMIZE);
+            break;
+        case overlay_command::close_window:
+            if (!detached && callbacks.on_close_requested)
+            {
+                callbacks.on_close_requested();
             }
             break;
         }
@@ -1600,9 +1668,9 @@ namespace uxplay
                 shown_once = true;
                 // like a player: show the controls briefly when playback starts
                 refresh_overlay();
-                if (overlay)
+                owner_changed_overlays();
+                if (overlay && is_fullscreen.load())
                 {
-                    overlay->owner_changed();
                     overlay->activity();
                 }
             }
@@ -1633,6 +1701,7 @@ namespace uxplay
                 leave_fullscreen();
                 ShowWindow(window, SW_HIDE);
                 is_visible.store(false);
+                refresh_overlay(); // the title bar and the bottom bar go with the window
                 apply_keep_awake();
                 update_dim();
             }
@@ -1731,6 +1800,7 @@ namespace uxplay
             {
                 SetWindowTextW(window, title.c_str());
             }
+            refresh_overlay();
             return 0;
         }
         case message_toggle_fullscreen:
@@ -1738,6 +1808,7 @@ namespace uxplay
             return 0;
         case message_tray_update:
             update_tray_icon();
+            refresh_overlay(); // the title bar shows the status line
             return 0;
         case message_overlay_update:
             refresh_overlay();
@@ -1822,6 +1893,8 @@ namespace uxplay
             }
             destroy_dim();
             overlay.reset(); // owned popup: destroy before the owner
+            title_bar.reset();
+            nav_bar.reset();
             remove_tray_icon();
             if (device_notification != nullptr)
             {
@@ -1863,6 +1936,14 @@ namespace uxplay
             {
                 overlay->owner_changed();
             }
+            if (title_bar)
+            {
+                title_bar->owner_changed();
+            }
+            if (nav_bar)
+            {
+                nav_bar->owner_changed();
+            }
             update_dim();
             if (wparam == SIZE_RESTORED && placement_pending && !placing && !is_fullscreen.load())
             {
@@ -1885,6 +1966,14 @@ namespace uxplay
             if (overlay)
             {
                 overlay->owner_changed();
+            }
+            if (title_bar)
+            {
+                title_bar->owner_changed();
+            }
+            if (nav_bar)
+            {
+                nav_bar->owner_changed();
             }
             return 0;
         case WM_ERASEBKGND:
@@ -1946,9 +2035,14 @@ namespace uxplay
                 {
                     pointer_pressed = true;
                     pointer_position = *position;
+                    pointer_offset_y = 0.0;
                     if (pointer_position.second >= 1.0 - bottom_swipe_band)
                     {
-                        pointer_position.second = bottom_swipe_start; // a swipe up from the bottom
+                        // a swipe up from the bottom: the finger starts on the
+                        // phone's bottom edge and rises with the pointer from
+                        // where it was pressed
+                        pointer_offset_y = bottom_swipe_start - pointer_position.second;
+                        pointer_position.second = bottom_swipe_start;
                     }
                     SetCapture(window);
                     SetTimer(window, pointer_hold_timer_id, pointer_hold_interval_ms, nullptr);
@@ -1960,6 +2054,29 @@ namespace uxplay
                 return 0;
             }
             break;
+        case overlay_bottom_swipe_message:
+            // the empty part of the bottom bar below the picture is the
+            // phone's bottom edge: a finger goes down there and follows the
+            // pointer up into the picture
+            if (controlling() && !pointer_pressed)
+            {
+                POINT cursor{};
+                GetCursorPos(&cursor);
+                ScreenToClient(window, &cursor);
+                if (auto const position = picture_fraction(cursor, true); position)
+                {
+                    pointer_pressed = true;
+                    pointer_offset_y = bottom_swipe_start - position->second;
+                    pointer_position = {position->first, bottom_swipe_start};
+                    SetCapture(window);
+                    SetTimer(window, pointer_hold_timer_id, pointer_hold_interval_ms, nullptr);
+                    if (!detached && callbacks.on_pointer)
+                    {
+                        callbacks.on_pointer(pointer_action::press, pointer_position.first, pointer_position.second);
+                    }
+                }
+            }
+            return 0;
         case WM_LBUTTONUP:
             if (framing && framing_drag)
             {
@@ -1971,7 +2088,7 @@ namespace uxplay
                 if (auto const position = picture_fraction(POINT{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)}, true);
                     position)
                 {
-                    pointer_position = *position;
+                    pointer_position = {position->first, std::clamp(position->second + pointer_offset_y, 0.0, 1.0)};
                 }
                 release_remote_input();
                 return 0;
@@ -2244,14 +2361,20 @@ namespace uxplay
             if (pointer_pressed)
             {
                 // the finger follows the pointer (and stays on the screen's
-                // edge when the pointer leaves the picture)
+                // edge when the pointer leaves the picture); a swipe from the
+                // bottom keeps the offset of the press on the bottom edge
                 if (auto const position = picture_fraction(POINT{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)}, true);
-                    position && *position != pointer_position)
+                    position)
                 {
-                    pointer_position = *position;
-                    if (!detached && callbacks.on_pointer)
+                    std::pair<double, double> const adjusted{position->first,
+                                                             std::clamp(position->second + pointer_offset_y, 0.0, 1.0)};
+                    if (adjusted != pointer_position)
                     {
-                        callbacks.on_pointer(pointer_action::move, position->first, position->second);
+                        pointer_position = adjusted;
+                        if (!detached && callbacks.on_pointer)
+                        {
+                            callbacks.on_pointer(pointer_action::move, pointer_position.first, pointer_position.second);
+                        }
                     }
                 }
             }
@@ -2265,7 +2388,9 @@ namespace uxplay
             }
             last_pointer = pointer;
             show_cursor_again();
-            if (overlay)
+            // the fading bar belongs to full screen only: the windowed window
+            // has its title bar and its bottom bar, the picture stays clear
+            if (overlay && is_fullscreen.load())
             {
                 bool show_bar = !controlling();
                 if (!show_bar)
@@ -2324,7 +2449,7 @@ namespace uxplay
             auto *limits = reinterpret_cast<MINMAXINFO *>(lparam);
             int const minimum_edge = MulDiv(minimum_client_edge, static_cast<int>(GetDpiForWindow(window)), 96);
             limits->ptMinTrackSize.x = minimum_edge;
-            limits->ptMinTrackSize.y = minimum_edge;
+            limits->ptMinTrackSize.y = minimum_edge + 2 * chrome_bar_pixels(window);
             return 0;
         }
         case WM_DPICHANGED:
@@ -2512,11 +2637,11 @@ namespace uxplay
                 ChangeWindowMessageFilterEx(window, shared->second_launch_message, MSGFLT_ALLOW, nullptr);
             }
             shared->add_tray_icon();
-            if (auto bar = video_overlay::create(window, [shared](overlay_command command)
-                {
-                    shared->on_overlay_command(command);
-                });
-                bar)
+            auto const on_overlay_command = [shared](overlay_command command)
+            {
+                shared->on_overlay_command(command);
+            };
+            if (auto bar = video_overlay::create(window, on_overlay_command))
             {
                 shared->overlay = std::move(*bar);
             }
@@ -2524,6 +2649,22 @@ namespace uxplay
             {
                 // the window, keyboard shortcuts and tray menu still work
                 log::warning("control bar unavailable: {}", bar.error().describe());
+            }
+            if (auto bar = video_overlay::create(window, on_overlay_command, overlay_place::title_bar))
+            {
+                shared->title_bar = std::move(*bar);
+            }
+            else
+            {
+                log::warning("title bar unavailable: {}", bar.error().describe());
+            }
+            if (auto bar = video_overlay::create(window, on_overlay_command, overlay_place::nav_bar))
+            {
+                shared->nav_bar = std::move(*bar);
+            }
+            else
+            {
+                log::warning("bottom bar unavailable: {}", bar.error().describe());
             }
 
             DEV_BROADCAST_DEVICEINTERFACE_W filter{};
