@@ -2083,11 +2083,11 @@ namespace uxplay
         }
 
         window_callbacks window_events;
-        window_events.on_client_resized = [engine](int width, int height)
+        window_events.on_client_resized = [engine](int width, int height, int bottom_inset)
         {
             if (engine->presenter)
             {
-                engine->presenter->resize(width, height);
+                engine->presenter->resize(width, height, bottom_inset);
             }
         };
         window_events.on_close_requested = [engine]

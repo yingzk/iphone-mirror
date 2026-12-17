@@ -271,6 +271,7 @@ namespace uxplay
         ComPtr<ID3D11RenderTargetView> back_buffer_view;
         int swap_width = 0;
         int swap_height = 0;
+        int bottom_inset = 0; // render thread: pixels kept free below the picture
 
         // per stream: hardware frame views cached per slice of one decoder texture array
         ID3D11Texture2D *cached_texture = nullptr;
@@ -298,6 +299,7 @@ namespace uxplay
         bool release_requested = false; // free the per-stream GPU objects once nothing is displayed
         int requested_width = 0;
         int requested_height = 0;
+        int requested_bottom_inset = 0;
         bool stopping = false;
         presenter_statistics stats;
         std::vector<std::int64_t> interval_lateness;
@@ -318,7 +320,8 @@ namespace uxplay
         status upload(decoded_frame const &frame);
         status draw(decoded_frame const &frame, picture_region const &visible, bool bilinear_only);
         status draw_into(decoded_frame const &frame, picture_region const &visible, bool bilinear_only,
-                         ID3D11RenderTargetView *destination, int destination_width, int destination_height);
+                         ID3D11RenderTargetView *destination, int destination_width, int destination_height,
+                         int inset_rows = 0);
         outcome<captured_picture> read_back(decoded_frame const &frame, picture_region const &visible);
         void report_render_failure(failure const &problem);
         void render_loop();
@@ -651,7 +654,8 @@ namespace uxplay
                 return std::unexpected(make_hresult_failure("CreateRenderTargetView", result));
             }
         }
-        return draw_into(frame, visible, bilinear_only, back_buffer_view.Get(), swap_width, swap_height);
+        return draw_into(frame, visible, bilinear_only, back_buffer_view.Get(), swap_width, swap_height,
+                         std::clamp(bottom_inset, 0, std::max(swap_height - 1, 0)));
     }
 
     // The same into any render target of destination_width x
@@ -659,7 +663,7 @@ namespace uxplay
     // read from.
     status video_presenter::state::draw_into(decoded_frame const &frame, picture_region const &visible,
                                              bool bilinear_only, ID3D11RenderTargetView *destination,
-                                             int destination_width, int destination_height)
+                                             int destination_width, int destination_height, int inset_rows)
     {
         ID3D11DeviceContext *context = gpu->context();
         auto views = views_for(frame);
@@ -679,10 +683,11 @@ namespace uxplay
         luma_texture->GetDesc(&texture_description);
 
         // aspect-correct letterbox of the visible part inside the destination
-        // (the client area): where that has the part's aspect ratio it touches
-        // all four edges
+        // (the client area) minus the inset_rows rows at its bottom: where
+        // that has the part's aspect ratio it touches all four edges
+        int const fit_height = std::max(destination_height - inset_rows, 1);
         double const scale = std::min(static_cast<double>(destination_width) / visible.width,
-                                      static_cast<double>(destination_height) / visible.height);
+                                      static_cast<double>(fit_height) / visible.height);
         double const view_width = visible.width * scale;
         double const view_height = visible.height * scale;
 
@@ -729,7 +734,7 @@ namespace uxplay
         context->OMSetRenderTargets(1, targets, nullptr);
         D3D11_VIEWPORT viewport{};
         viewport.TopLeftX = static_cast<float>(std::floor((destination_width - view_width) / 2.0));
-        viewport.TopLeftY = static_cast<float>(std::floor((destination_height - view_height) / 2.0));
+        viewport.TopLeftY = static_cast<float>(std::floor((fit_height - view_height) / 2.0));
         viewport.Width = static_cast<float>(std::round(view_width));
         viewport.Height = static_cast<float>(std::round(view_height));
         viewport.MaxDepth = 1.0F;
@@ -1038,6 +1043,7 @@ namespace uxplay
                 interval_wake_overshoot = std::max(interval_wake_overshoot, std::exchange(wake_overshoot, 0));
                 width = requested_width;
                 height = requested_height;
+                bottom_inset = requested_bottom_inset;
                 redraw_requested = false;
                 release_now = std::exchange(release_requested, false) && !shown;
             }
@@ -1182,12 +1188,13 @@ namespace uxplay
         return std::unique_ptr<video_presenter>{new video_presenter{std::move(created)}};
     }
 
-    void video_presenter::resize(int client_width, int client_height)
+    void video_presenter::resize(int client_width, int client_height, int bottom_inset)
     {
         {
             std::scoped_lock lock{impl->mutex};
             impl->requested_width = std::max(client_width, 1);
             impl->requested_height = std::max(client_height, 1);
+            impl->requested_bottom_inset = std::max(bottom_inset, 0);
             impl->redraw_requested = true;
         }
         impl->wake();

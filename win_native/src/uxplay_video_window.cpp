@@ -370,8 +370,7 @@ namespace uxplay
         std::wstring stream_transport; // guarded by text_mutex
         std::wstring stream_detail;    // guarded by text_mutex
         std::unique_ptr<video_overlay> overlay; // UI thread only: the fading bar in full screen
-        std::unique_ptr<video_overlay> title_bar; // UI thread only: the window's title bar
-        std::unique_ptr<video_overlay> nav_bar;   // UI thread only: Back, Home, App Switcher below the picture
+        std::unique_ptr<video_overlay> nav_bar; // UI thread only: the bar below the picture
         IDropTarget *drop = nullptr;            // UI thread only (OLE keeps it until RevokeDragDrop)
         bool ole_initialized = false;
         // a translucent dark window over the picture while the phone is
@@ -398,6 +397,7 @@ namespace uxplay
         bool placement_pending = false;           // the aspect changed while fullscreen or maximized
         bool placing = false;                     // place_for_video is moving the window
         bool resized_by_user = false;             // a WM_SIZING drag is in progress
+        bool size_move_loop = false;              // the user is moving or sizing the window (modal loop)
         // UI thread only: framing a crop by hand
         bool framing = false;      // armed: the next drag frames the part to show
         bool framing_drag = false; // the button is down
@@ -431,6 +431,8 @@ namespace uxplay
         void destroy_dim();
 
         [[nodiscard]] RECT picture_rectangle() const;
+        [[nodiscard]] int bottom_inset() const;
+        void report_client_size();
         void owner_changed_overlays();
         void begin_framing();
         void end_framing();
@@ -488,6 +490,7 @@ namespace uxplay
         SetWindowPos(window, HWND_TOP, monitor.left, monitor.top, monitor.right - monitor.left,
                      monitor.bottom - monitor.top, SWP_NOOWNERZORDER | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
         is_fullscreen.store(true);
+        report_client_size(); // full screen keeps no rows for the bar
         SetTimer(window, cursor_timer_id, cursor_hide_delay_ms, nullptr);
         refresh_overlay();
         owner_changed_overlays();
@@ -510,6 +513,7 @@ namespace uxplay
         SetWindowPos(window, nullptr, 0, 0, 0, 0,
                      SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
         is_fullscreen.store(false);
+        report_client_size(); // the windowed picture keeps the bar's rows below it
         apply_always_on_top();
         if (placement_pending && !IsZoomed(window))
         {
@@ -548,24 +552,47 @@ namespace uxplay
         }
     }
 
+    // The rows at the bottom of the client area kept free for the bar below
+    // the picture: all of the windowed picture's life (framing included, so
+    // the picture does not jump), none in full screen.
+    int video_window::state::bottom_inset() const
+    {
+        return is_fullscreen.load() ? 0 : chrome_bar_pixels(window);
+    }
+
+    // The presenter learns the client area and the rows kept below the picture.
+    void video_window::state::report_client_size()
+    {
+        if (detached || !callbacks.on_client_resized || IsIconic(window) != FALSE)
+        {
+            return;
+        }
+        RECT client{};
+        GetClientRect(window, &client);
+        callbacks.on_client_resized(client.right, client.bottom, bottom_inset());
+    }
+
     // The part of the client area the picture occupies: the presenter shows
-    // it centred with its aspect ratio (bars only when the window has another
-    // shape: fullscreen, maximized).
+    // it with its aspect ratio in the client area above the bar's rows,
+    // centred (bars only when the window has another shape: fullscreen,
+    // maximized).
     RECT video_window::state::picture_rectangle() const
     {
         RECT client{};
         GetClientRect(window, &client);
+        LONG const fit_height = std::max<LONG>(client.bottom - bottom_inset(), 1);
         if (video_width <= 0 || video_height <= 0 || client.right <= 0 || client.bottom <= 0)
         {
+            client.bottom = fit_height;
             return client;
         }
         double const scale = std::min(static_cast<double>(client.right) / video_width,
-                                      static_cast<double>(client.bottom) / video_height);
+                                      static_cast<double>(fit_height) / video_height);
         auto const width = static_cast<LONG>(std::lround(video_width * scale));
         auto const height = static_cast<LONG>(std::lround(video_height * scale));
         RECT picture{};
         picture.left = (client.right - width) / 2;
-        picture.top = (client.bottom - height) / 2;
+        picture.top = (fit_height - height) / 2;
         picture.right = picture.left + width;
         picture.bottom = picture.top + height;
         return picture;
@@ -583,10 +610,6 @@ namespace uxplay
         if (overlay)
         {
             overlay->owner_changed();
-        }
-        if (title_bar)
-        {
-            title_bar->owner_changed();
         }
         if (nav_bar)
         {
@@ -1064,8 +1087,8 @@ namespace uxplay
         for (int attempt = 0; attempt < 2; ++attempt)
         {
             UINT const dpi = GetDpiForWindow(window);
-            // the title bar and the bottom bar stay outside the picture
-            int const bars = 2 * MulDiv(chrome_bar_height_dip, static_cast<int>(dpi), 96);
+            // the bottom bar stays outside the picture, below it
+            int const bars = MulDiv(chrome_bar_height_dip, static_cast<int>(dpi), 96);
             double const picture_height_limit = std::max(work_height - bars, 1.0);
             double scale = 0.0;
             if (landscape)
@@ -1126,8 +1149,8 @@ namespace uxplay
         int const frame_height = frame.bottom - frame.top;
         double const aspect = static_cast<double>(video_width) / video_height;
         int const minimum_edge = MulDiv(minimum_client_edge, static_cast<int>(dpi), 96);
-        // the title bar and the bottom bar stay outside the picture
-        int const bars = 2 * MulDiv(chrome_bar_height_dip, static_cast<int>(dpi), 96);
+        // the bottom bar stays outside the picture, below it
+        int const bars = MulDiv(chrome_bar_height_dip, static_cast<int>(dpi), 96);
         int const client_width_now = std::max(static_cast<int>(outer.right - outer.left) - frame_width, 1);
         int const client_height_now = std::max(static_cast<int>(outer.bottom - outer.top) - frame_height, 1);
 
@@ -1222,8 +1245,8 @@ namespace uxplay
         {
             // the bars are not part of the picture's size (the same share
             // place_for_video takes of the work area without the bars)
-            double const picture_height = std::max((client.bottom - client.top) - 2.0 * chrome_bar_pixels(window), 1.0);
-            double const picture_height_limit = std::max(work_height - 2.0 * chrome_bar_pixels(window), 1.0);
+            double const picture_height = std::max((client.bottom - client.top) - 1.0 * chrome_bar_pixels(window), 1.0);
+            double const picture_height_limit = std::max(work_height - 1.0 * chrome_bar_pixels(window), 1.0);
             portrait_fraction = std::clamp(picture_height / picture_height_limit, smallest_fraction, largest_fraction);
             store_number(setting_portrait_size,
                          static_cast<std::uint32_t>(std::lround(*portrait_fraction * 1000.0)));
@@ -1541,7 +1564,6 @@ namespace uxplay
             std::scoped_lock lock{text_mutex};
             model.transport = stream_transport;
             model.detail = stream_detail;
-            model.title = status_text;
         }
         model.prefer_usb_link = prefer_usb_link.load();
         model.fullscreen = is_fullscreen.load();
@@ -1549,13 +1571,9 @@ namespace uxplay
         model.offer_data_guard = data_guard_offer.load();
         model.offer_enable_adapter = enable_adapter_offer.load();
         model.phone_mode = controlling();
-        // the title bar and the bottom bar belong to the windowed picture
+        // the bottom bar belongs to the windowed picture
         model.chrome_visible = is_visible.load() && !is_fullscreen.load() && !framing;
         overlay->set_model(model);
-        if (title_bar)
-        {
-            title_bar->set_model(model);
-        }
         if (nav_bar)
         {
             nav_bar->set_model(std::move(model));
@@ -1600,21 +1618,11 @@ namespace uxplay
                 callbacks.on_home_button();
             }
             break;
-        case overlay_command::phone_back:
-            // the phone's back gesture: a swipe from the left edge
-            if (controlling() && !detached && callbacks.on_swipe)
-            {
-                callbacks.on_swipe(swipe_action::previous_left, 0.0, 0.5);
-            }
-            break;
         case overlay_command::app_switcher:
             if (!detached && callbacks.on_app_switcher)
             {
                 callbacks.on_app_switcher();
             }
-            break;
-        case overlay_command::minimize_window:
-            ShowWindow(window, SW_MINIMIZE);
             break;
         case overlay_command::close_window:
             if (!detached && callbacks.on_close_requested)
@@ -1920,7 +1928,6 @@ namespace uxplay
             }
             destroy_dim();
             overlay.reset(); // owned popup: destroy before the owner
-            title_bar.reset();
             nav_bar.reset();
             remove_tray_icon();
             if (device_notification != nullptr)
@@ -1955,17 +1962,13 @@ namespace uxplay
             }
             return 0;
         case WM_SIZE:
-            if (wparam != SIZE_MINIMIZED && !detached && callbacks.on_client_resized)
+            if (wparam != SIZE_MINIMIZED)
             {
-                callbacks.on_client_resized(LOWORD(lparam), HIWORD(lparam));
+                report_client_size();
             }
             if (overlay)
             {
                 overlay->owner_changed();
-            }
-            if (title_bar)
-            {
-                title_bar->owner_changed();
             }
             if (nav_bar)
             {
@@ -1986,22 +1989,33 @@ namespace uxplay
                 return TRUE;
             }
             break;
-        case WM_EXITSIZEMOVE:
-            remember_placement(std::exchange(resized_by_user, false));
-            break;
-        case WM_MOVE:
-            if (overlay)
-            {
-                overlay->owner_changed();
-            }
-            if (title_bar)
-            {
-                title_bar->owner_changed();
-            }
+        case WM_ENTERSIZEMOVE:
+            // dragging the window must stay light: the bars go away for the
+            // duration of the modal move loop and come back when it ends
+            size_move_loop = true;
             if (nav_bar)
             {
-                nav_bar->owner_changed();
+                nav_bar->hide();
             }
+            return 0;
+        case WM_EXITSIZEMOVE:
+            size_move_loop = false;
+            remember_placement(std::exchange(resized_by_user, false));
+            owner_changed_overlays();
+            return 0;
+        case WM_MOVE:
+            if (!size_move_loop)
+            {
+                if (overlay)
+                {
+                    overlay->owner_changed();
+                }
+                if (nav_bar)
+                {
+                    nav_bar->owner_changed();
+                }
+            }
+            update_dim();
             return 0;
         case WM_ERASEBKGND:
             return 1;
@@ -2088,15 +2102,6 @@ namespace uxplay
                     if (point.y >= client.bottom - bar)
                     {
                         begin_bottom_swipe();
-                    }
-                    else if (point.y < bar)
-                    {
-                        // the title bar's empty part while it is not showing
-                        // (its buttons, when it shows, take the click themselves)
-                        POINT cursor{};
-                        GetCursorPos(&cursor);
-                        ReleaseCapture();
-                        SendMessageW(window, WM_NCLBUTTONDOWN, HTCAPTION, MAKELPARAM(cursor.x, cursor.y));
                     }
                 }
                 return 0;
@@ -2435,28 +2440,16 @@ namespace uxplay
                     overlay->activity();
                 }
             }
-            // the title bar and the bottom bar have no background and stay
-            // hidden: the pointer coming over their edge of the window shows them
-            if (!is_fullscreen.load() && !framing && !pointer_pressed && is_visible.load() &&
-                (title_bar || nav_bar))
+            // the bottom bar has no background and stays hidden: the pointer
+            // coming over its edge of the window shows it
+            if (!is_fullscreen.load() && !framing && !pointer_pressed && is_visible.load() && nav_bar)
             {
                 RECT client{};
                 GetClientRect(window, &client);
                 int const bar = chrome_bar_pixels(window);
-                int const y = GET_Y_LPARAM(lparam);
-                if (y < bar)
+                if (GET_Y_LPARAM(lparam) >= client.bottom - bar)
                 {
-                    if (title_bar)
-                    {
-                        title_bar->activity();
-                    }
-                }
-                else if (y >= client.bottom - bar)
-                {
-                    if (nav_bar)
-                    {
-                        nav_bar->activity();
-                    }
+                    nav_bar->activity();
                 }
             }
             if (is_fullscreen.load())
@@ -2504,7 +2497,7 @@ namespace uxplay
             auto *limits = reinterpret_cast<MINMAXINFO *>(lparam);
             int const minimum_edge = MulDiv(minimum_client_edge, static_cast<int>(GetDpiForWindow(window)), 96);
             limits->ptMinTrackSize.x = minimum_edge;
-            limits->ptMinTrackSize.y = minimum_edge + 2 * chrome_bar_pixels(window);
+            limits->ptMinTrackSize.y = minimum_edge + chrome_bar_pixels(window);
             return 0;
         }
         case WM_DPICHANGED:
@@ -2704,14 +2697,6 @@ namespace uxplay
             {
                 // the window, keyboard shortcuts and tray menu still work
                 log::warning("control bar unavailable: {}", bar.error().describe());
-            }
-            if (auto bar = video_overlay::create(window, on_overlay_command, overlay_place::title_bar))
-            {
-                shared->title_bar = std::move(*bar);
-            }
-            else
-            {
-                log::warning("title bar unavailable: {}", bar.error().describe());
             }
             if (auto bar = video_overlay::create(window, on_overlay_command, overlay_place::nav_bar))
             {

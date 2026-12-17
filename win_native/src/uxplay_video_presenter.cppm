@@ -116,7 +116,10 @@ export namespace uxplay
         video_presenter(video_presenter const &) = delete;
         video_presenter &operator=(video_presenter const &) = delete;
 
-        void resize(int client_width, int client_height);
+        // The client area's size.  bottom_inset keeps that many pixels at the
+        // bottom free (the window's bar below the picture): the picture is
+        // letterboxed into the rest, which starts at the top.
+        void resize(int client_width, int client_height, int bottom_inset = 0);
 
         // Queues a decoded picture to be shown at present_time_ns (local clock).
         void submit(media_source source, std::unique_ptr<decoded_frame> frame, std::int64_t present_time_ns);

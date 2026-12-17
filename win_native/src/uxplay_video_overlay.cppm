@@ -17,11 +17,10 @@ import uxplay_status;
 
 export namespace uxplay
 {
-    // Height of the window's own bars (the title bar across the top and the
-    // phone buttons below the picture), in 96-DPI pixels.  Both bars have the
-    // same height, so the picture centred between them in the window's client
-    // area sits exactly between them.  They have no background of their own:
-    // they fade in when the pointer comes over them and out when it leaves.
+    // Height of the window's only bar (below the picture), in 96-DPI pixels.
+    // The windowed picture sits at the top of the client area with the bar's
+    // height left free beneath it.  The bar has no background of its own: it
+    // fades in when the pointer comes over it and out when it leaves.
     inline constexpr int chrome_bar_height_dip = 32;
     // Sent by the bottom bar's empty part to the video window: a finger went
     // down at the phone's bottom edge (a swipe up from the bottom).
@@ -30,9 +29,8 @@ export namespace uxplay
     // Which bar an overlay draws
     enum class overlay_place
     {
-        player,    // the fading bar over the picture (full screen)
-        title_bar, // the window's title bar: title, settings, minimise, close; drags the window
-        nav_bar    // below the picture: Back, Home, App Switcher; the empty part swipes up
+        player, // the fading bar over the picture (full screen)
+        nav_bar // below the picture: MirrorDock, Home, App Switcher, Settings, Close
     };
 
     enum class overlay_command
@@ -46,9 +44,7 @@ export namespace uxplay
         save_screenshot,
         open_menu,
         phone_home,
-        phone_back,
         app_switcher,
-        minimize_window,
         close_window
     };
 
@@ -57,7 +53,6 @@ export namespace uxplay
     {
         std::wstring transport; // "USB" / "Wi-Fi"; empty while waiting
         std::wstring detail;    // e.g. "664 × 1440"
-        std::wstring title;     // the title bar text
         bool prefer_usb_link = true;
         bool fullscreen = false;
         bool muted = false;
@@ -66,7 +61,7 @@ export namespace uxplay
         // controlling the phone: the player bar shows the phone's commands
         // and the bottom bar's buttons are active (dimmed otherwise)
         bool phone_mode = false;
-        // the title bar and the bottom bar are shown (windowed, visible, not framing)
+        // the bottom bar may show (windowed, visible, not framing)
         bool chrome_visible = false;
 
         bool operator==(overlay_model const &other) const = default;
@@ -86,9 +81,8 @@ export namespace uxplay
 
         void set_model(overlay_model model);
 
-        // the pointer moved over the video (player bar) or over a persistent
-        // bar's edge of the window (title bar, bottom bar): show the bar,
-        // restart the idle timer
+        // the pointer moved over the video (player bar) or over the bottom
+        // edge of the window (bottom bar): show the bar, restart the idle timer
         void activity();
 
         // the owner moved, resized, changed DPI, was shown or hidden: follow it

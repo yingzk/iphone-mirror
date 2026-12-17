@@ -28,7 +28,7 @@ namespace uxplay
         constexpr UINT_PTR fade_timer_id = 2;
         // like a media player: controls leave after a few seconds without movement
         constexpr UINT idle_hide_ms = 3000;
-        // the title bar and the bottom bar go away soon after the pointer leaves them
+        // the bottom bar goes away soon after the pointer leaves it
         constexpr UINT hover_hide_ms = 200;
         constexpr UINT fade_tick_ms = 15;
         constexpr int fade_in_step = 64;  // ~60 ms
@@ -39,7 +39,7 @@ namespace uxplay
         constexpr UINT notice_hold_ms = 1800;
         constexpr float notice_height = 40.0F;
         constexpr float notice_padding = 20.0F;
-        constexpr float notice_top_margin = 60.0F; // below the title bar
+        constexpr float notice_top_margin = 24.0F;
 
         // layout in device-independent pixels (scaled by the owner's DPI)
         constexpr float bar_height = 84.0F; // the player bar in full screen
@@ -52,14 +52,15 @@ namespace uxplay
         constexpr float icon_gap = 4.0F;
         constexpr float icon_button_size = 36.0F;
         constexpr float text_padding = 14.0F;
-        // the title bar and the bottom bar are thinner: smaller buttons, a
-        // narrower margin and tighter text buttons
+        // the bottom bar is thinner: smaller buttons, a narrower margin and
+        // tighter text buttons
         constexpr float compact_row_height = 26.0F;
         constexpr float compact_button_size = 26.0F;
         constexpr float compact_text_padding = 8.0F;
         constexpr float compact_side_margin = 12.0F;
-        constexpr float compact_spacing = 16.0F;
-        // The bars have no background: this is the alpha of their otherwise
+        // the product name at the left end of the bottom bar
+        constexpr std::wstring_view product_name = L"MirrorDock";
+        // The bottom bar has no background: this is the alpha of their otherwise
         // invisible fill, so that the whole bar takes the mouse (a layered
         // window lets the mouse through where its alpha is zero)
         constexpr float bar_hit_alpha = 1.0F / 255.0F;
@@ -80,10 +81,8 @@ namespace uxplay
         // "Home" and "TaskView" in both icon fonts
         constexpr std::wstring_view glyph_home = L"";
         constexpr std::wstring_view glyph_app_switcher = L"";
-        // "Back", "Settings", "ChromeMinimize" and "ChromeClose" in both icon fonts
-        constexpr std::wstring_view glyph_back = L"";
+        // "Settings" and "ChromeClose" in both icon fonts
         constexpr std::wstring_view glyph_settings = L"";
-        constexpr std::wstring_view glyph_minimize = L"";
         constexpr std::wstring_view glyph_close = L"";
 
         enum class element
@@ -98,10 +97,8 @@ namespace uxplay
             more,
             fullscreen,
             home,
-            back,
             app_switcher,
             settings,
-            minimize,
             close
         };
 
@@ -165,6 +162,9 @@ namespace uxplay
         element hovered = element::none;
         element pressed = element::none;
         bool pointer_inside = false;
+        // bottom bar: where the product name ends (DIP); a press left of it
+        // drags the window
+        float drag_right = 0.0F;
 
         // the notice (see video_overlay::notice): its own window and surface
         HWND notice_window = nullptr;
@@ -191,7 +191,6 @@ namespace uxplay
         float button_width(std::wstring_view fallback_label, bool compact = false) const;
         void draw_icon_button(element id, std::wstring_view glyph, std::wstring_view fallback_label, float right,
                               float top, float &consumed_left, bool enabled = true, bool compact = false);
-        void draw_title_bar(float width, float height);
         void draw_nav_bar(float width, float height);
         void finish_draw();
         void draw();
@@ -447,60 +446,41 @@ namespace uxplay
         drawn_dpi = dpi;
     }
 
-    // The title bar: no background of its own (the picture or the window's
-    // black shows through); the window title on the left and the window
-    // buttons on the right (settings opens the menu, then minimise and close).
-    void video_overlay::state::draw_title_bar(float width, float height)
-    {
-        brush->SetColor(rgba(0.0F, 0.0F, 0.0F, bar_hit_alpha));
-        target->FillRectangle(D2D1_RECT_F{0.0F, 0.0F, width, height}, brush.Get());
-
-        float const top = (height - compact_row_height) / 2.0F;
-        float right = width - compact_side_margin;
-        float edge = right;
-        std::wstring_view const close_label = ui_string(ui_text::close_window);
-        std::wstring_view const minimize_label = ui_string(ui_text::minimize_window);
-        std::wstring_view const settings_label = ui_string(ui_text::settings);
-        draw_icon_button(element::close, glyph_close, close_label, right, top, edge, true, true);
-        right = edge - icon_gap;
-        draw_icon_button(element::minimize, glyph_minimize, minimize_label, right, top, edge, true, true);
-        right = edge - icon_gap;
-        draw_icon_button(element::settings, glyph_settings, settings_label, right, top, edge, true, true);
-        float const title_right = std::max(edge - gap, compact_side_margin);
-        if (!model.title.empty() && title_right > compact_side_margin)
-        {
-            draw_text(model.title, button_format.Get(),
-                      D2D1_RECT_F{compact_side_margin, 0.0F, title_right, height}, white(0.86F),
-                      DWRITE_TEXT_ALIGNMENT_LEADING);
-        }
-    }
-
-    // The bottom bar: no background of its own; the phone's Back, Home and
-    // App Switcher buttons, centred.
+    // The bottom bar, the window's only bar: no background of its own (the
+    // window's black below the picture shows through).  From the left: the
+    // product name (a drag handle for the window), then Home, App Switcher,
+    // Settings (the menu) and Close at the right end.
     void video_overlay::state::draw_nav_bar(float width, float height)
     {
         brush->SetColor(rgba(0.0F, 0.0F, 0.0F, bar_hit_alpha));
         target->FillRectangle(D2D1_RECT_F{0.0F, 0.0F, width, height}, brush.Get());
 
         float const top = (height - compact_row_height) / 2.0F;
-        bool const active = model.phone_mode; // the buttons work only while controlling
-        std::wstring_view const back_label = ui_string(ui_text::phone_back);
+        bool const active = model.phone_mode; // the phone's buttons work only while controlling
         std::wstring_view const home_label = ui_string(ui_text::phone_home);
         std::wstring_view const switcher_label = ui_string(ui_text::app_switcher);
-        float const back_width = button_width(back_label, true);
-        float const home_width = button_width(home_label, true);
-        float const switcher_width = button_width(switcher_label, true);
-        float const spacing = compact_spacing;
-        float left = std::max((width - back_width - home_width - switcher_width - 2.0F * spacing) / 2.0F, 0.0F);
-        auto const place_button = [&](element id, std::wstring_view glyph, std::wstring_view label, float button)
+        std::wstring_view const settings_label = ui_string(ui_text::settings);
+        std::wstring_view const close_label = ui_string(ui_text::close_window);
+        // the buttons from the right end
+        float right = width - compact_side_margin;
+        float edge = right;
+        draw_icon_button(element::close, glyph_close, close_label, right, top, edge, true, true);
+        right = edge - icon_gap;
+        draw_icon_button(element::settings, glyph_settings, settings_label, right, top, edge, true, true);
+        right = edge - icon_gap;
+        draw_icon_button(element::app_switcher, glyph_app_switcher, switcher_label, right, top, edge, active, true);
+        right = edge - icon_gap;
+        draw_icon_button(element::home, glyph_home, home_label, right, top, edge, active, true);
+        // the name, when it fits before the buttons
+        drag_right = 0.0F;
+        float const name_width = text_width(product_name, button_format.Get());
+        if (compact_side_margin + name_width + gap <= edge)
         {
-            float consumed = left + button;
-            draw_icon_button(id, glyph, label, left + button, top, consumed, active, true);
-            left += button + spacing;
-        };
-        place_button(element::back, glyph_back, back_label, back_width);
-        place_button(element::home, glyph_home, home_label, home_width);
-        place_button(element::app_switcher, glyph_app_switcher, switcher_label, switcher_width);
+            draw_text(product_name, button_format.Get(),
+                      D2D1_RECT_F{compact_side_margin, 0.0F, compact_side_margin + name_width + 2.0F, height},
+                      white(0.86F), DWRITE_TEXT_ALIGNMENT_LEADING);
+            drag_right = compact_side_margin + name_width + gap / 2.0F;
+        }
     }
 
     void video_overlay::state::draw()
@@ -522,12 +502,6 @@ namespace uxplay
         target->BeginDraw();
         target->Clear(rgba(0.0F, 0.0F, 0.0F, 0.0F));
 
-        if (place == overlay_place::title_bar)
-        {
-            draw_title_bar(width, height);
-            finish_draw();
-            return;
-        }
         if (place == overlay_place::nav_bar)
         {
             draw_nav_bar(width, height);
@@ -762,11 +736,8 @@ namespace uxplay
             hide_now();
             return;
         }
-        if (place == overlay_place::title_bar)
-        {
-            position = POINT{origin.x, origin.y};
-        }
-        else if (place == overlay_place::nav_bar)
+        POINT const before = position;
+        if (place == overlay_place::nav_bar)
         {
             position = POINT{origin.x, origin.y + client.bottom - height};
         }
@@ -774,14 +745,21 @@ namespace uxplay
         {
             position = POINT{origin.x, model.phone_mode ? origin.y : origin.y + client.bottom - height};
         }
-        ensure_surface(width, height);
+        ensure_surface(width, height); // a new size forces a redraw
         if (shown)
         {
             if (drawn_dpi != dpi)
             {
                 draw();
+                present();
             }
-            present();
+            else if (before.x != position.x || before.y != position.y)
+            {
+                // only moved (the window is being dragged): the pixels stay,
+                // the window goes along without its surface being sent again
+                SetWindowPos(window, nullptr, position.x, position.y, 0, 0,
+                             SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+            }
         }
     }
 
@@ -900,33 +878,7 @@ namespace uxplay
         float const height = static_cast<float>(pixel_height) * 96.0F / dpi;
         bool const left = x < resize_edge;
         bool const right = x >= width - resize_edge;
-        bool const top = y < resize_edge;
         bool const bottom = y >= height - resize_edge;
-        if (place == overlay_place::title_bar)
-        {
-            if (top && left)
-            {
-                return HTTOPLEFT;
-            }
-            if (top && right)
-            {
-                return HTTOPRIGHT;
-            }
-            if (left)
-            {
-                return HTLEFT;
-            }
-            if (right)
-            {
-                return HTRIGHT;
-            }
-            if (top)
-            {
-                return HTTOP;
-            }
-            return HTCAPTION;
-        }
-        // the bottom bar
         if (bottom && left)
         {
             return HTBOTTOMLEFT;
@@ -946,6 +898,10 @@ namespace uxplay
         if (bottom)
         {
             return model.phone_mode ? HTCLIENT : HTBOTTOM;
+        }
+        if (x < drag_right)
+        {
+            return HTCAPTION; // the product name: the window's drag handle
         }
         return model.phone_mode ? HTCLIENT : HTCAPTION;
     }
@@ -991,17 +947,11 @@ namespace uxplay
         case element::home:
             on_command(overlay_command::phone_home);
             break;
-        case element::back:
-            on_command(overlay_command::phone_back);
-            break;
         case element::app_switcher:
             on_command(overlay_command::app_switcher);
             break;
         case element::settings:
             on_command(overlay_command::open_menu);
-            break;
-        case element::minimize:
-            on_command(overlay_command::minimize_window);
             break;
         case element::close:
             on_command(overlay_command::close_window);

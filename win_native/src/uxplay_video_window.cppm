@@ -93,7 +93,8 @@ export namespace uxplay
 
     struct window_callbacks
     {
-        std::function<void(int client_width, int client_height)> on_client_resized;
+        // bottom_inset: the rows below the picture kept for the window's bar
+        std::function<void(int client_width, int client_height, int bottom_inset)> on_client_resized;
         std::function<void()> on_close_requested;
         std::function<void()> on_usb_device_change;
         std::function<void(bool fullscreen)> on_fullscreen_changed;
