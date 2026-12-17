@@ -41,6 +41,16 @@ namespace uxplay
         constexpr UINT message_overlay_update = WM_APP + 11;
         constexpr UINT tray_icon_id = 1;
         constexpr UINT_PTR cursor_timer_id = 1;
+        // While the button holds a finger down on the phone the finger is
+        // reported again at this pace even when the pointer rests, so the
+        // phone sees a finger that stopped (the App Switcher's pause).
+        constexpr UINT_PTR pointer_hold_timer_id = 2;
+        constexpr UINT pointer_hold_interval_ms = 16;
+        // A press this close to the picture's bottom edge (share of its
+        // height) starts on the edge itself, where the phone's swipe up from
+        // the bottom begins; just inside the edge, as a real finger does.
+        constexpr double bottom_swipe_band = 0.03;
+        constexpr double bottom_swipe_start = 0.997;
         // same idle time as the control bar (media-player behaviour)
         constexpr UINT cursor_hide_delay_ms = 3000;
         constexpr UINT message_keep_awake = WM_APP + 12;
@@ -584,6 +594,7 @@ namespace uxplay
     {
         if (std::exchange(pointer_pressed, false))
         {
+            KillTimer(window, pointer_hold_timer_id);
             if (GetCapture() == window)
             {
                 ReleaseCapture();
@@ -1701,8 +1712,10 @@ namespace uxplay
             {
                 return HTTOP;
             }
-            if (bottom)
+            if (bottom && !controlling())
             {
+                // (while controlling, the bottom edge is where a swipe up
+                // from the bottom starts: the corners still resize)
                 return HTBOTTOM;
             }
             return HTCLIENT;
@@ -1913,10 +1926,15 @@ namespace uxplay
                 {
                     pointer_pressed = true;
                     pointer_position = *position;
+                    if (pointer_position.second >= 1.0 - bottom_swipe_band)
+                    {
+                        pointer_position.second = bottom_swipe_start; // a swipe up from the bottom
+                    }
                     SetCapture(window);
+                    SetTimer(window, pointer_hold_timer_id, pointer_hold_interval_ms, nullptr);
                     if (!detached && callbacks.on_pointer)
                     {
-                        callbacks.on_pointer(pointer_action::press, position->first, position->second);
+                        callbacks.on_pointer(pointer_action::press, pointer_position.first, pointer_position.second);
                     }
                 }
                 return 0;
@@ -2240,6 +2258,19 @@ namespace uxplay
             break;
         }
         case WM_TIMER:
+            if (wparam == pointer_hold_timer_id)
+            {
+                // the finger still rests where the pointer is
+                if (pointer_pressed && !detached && callbacks.on_pointer)
+                {
+                    callbacks.on_pointer(pointer_action::move, pointer_position.first, pointer_position.second);
+                }
+                else if (!pointer_pressed)
+                {
+                    KillTimer(window, pointer_hold_timer_id);
+                }
+                return 0;
+            }
             if (wparam == cursor_timer_id)
             {
                 KillTimer(window, cursor_timer_id);

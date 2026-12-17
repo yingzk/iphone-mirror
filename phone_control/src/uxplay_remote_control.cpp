@@ -77,13 +77,15 @@ namespace uxplay
         constexpr auto scroll_rest = std::chrono::milliseconds{70};
         constexpr auto swipe_travel = std::chrono::milliseconds{100};
         constexpr auto gesture_step = std::chrono::milliseconds{10};
-        // The App Switcher: up from the bottom edge, about 45 % of the screen,
-        // in a brisk but not flinging motion; the finger then rests on the
-        // screen (reports keep coming, so the phone sees it held still) before
-        // it lifts.
-        constexpr double app_switcher_fraction = 0.45;
-        constexpr auto app_switcher_travel = std::chrono::milliseconds{220};
-        constexpr auto app_switcher_hold = std::chrono::milliseconds{450};
+        // The App Switcher: up from just inside the bottom edge (a finger on
+        // the last row of the panel, not past it), about 35 % of the screen,
+        // in an unhurried motion; the finger then rests on the screen
+        // (reports keep coming, so the phone sees it held still) before it
+        // lifts.
+        constexpr double app_switcher_start = 0.997;
+        constexpr double app_switcher_fraction = 0.35;
+        constexpr auto app_switcher_travel = std::chrono::milliseconds{300};
+        constexpr auto app_switcher_hold = std::chrono::milliseconds{600};
         constexpr auto app_switcher_step = std::chrono::milliseconds{16};
         // a touchpad drag: the finger lifts this long after the last movement
         constexpr auto drag_rest = std::chrono::milliseconds{80};
@@ -992,7 +994,7 @@ namespace uxplay
         }
         int const held = orientation; // one answer for the whole gesture
         int const start_u = full_scale / 2;
-        int const start_v = full_scale;
+        int const start_v = static_cast<int>(std::lround(app_switcher_start * full_scale));
         int const end_v = std::clamp(
             start_v - static_cast<int>(std::lround(app_switcher_fraction * full_scale)), 0, full_scale);
         auto const finger_at = [&](double share, bool touching) -> status

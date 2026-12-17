@@ -1310,11 +1310,13 @@ extern "C" int native_media_start(const native_media_settings *settings)
             ? requested_crop == 1
             : uxplay::settings::stored_number(setting_crop_mode).value_or(0) == 1;
     engine_settings.crop = automatic_crop ? uxplay::crop_mode::automatic : uxplay::crop_mode::off;
-    // remote control of the phone: on by default (auto), the user's last
-    // choice wins when there is one
+    // remote control of the phone: with automatic control on (the default)
+    // every start begins in control, whatever F8 left behind in an earlier
+    // run (F8 pauses control for this run only); with it off the last choice
+    // is kept
     bool const auto_control = uxplay::settings::stored_number(setting_remote_control_auto).value_or(1) == 1;
-    state.remote_control.store(
-        uxplay::settings::stored_number(setting_remote_control).value_or(auto_control ? 1U : 0U) == 1);
+    state.remote_control.store(auto_control ||
+                               uxplay::settings::stored_number(setting_remote_control).value_or(0U) == 1);
     engine_settings.remote_control = state.remote_control.load();
     if (!state.log_path.empty())
     {
