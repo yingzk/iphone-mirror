@@ -156,3 +156,23 @@ float4 ps_i420(vs_output input) : SV_Target
     float cr = cr_plane.SampleLevel(linear_clamp, float3(chroma_uv, 0.0), 0.0);
     return to_rgb(float3(luma, cb, cr));
 }
+
+
+// The window's rounded corners.  Drawn last over the whole render target with
+// the blend state source = 0, destination = source alpha: every pixel (already
+// premultiplied) is multiplied by this coverage, so the corner fades out over
+// one pixel instead of being cut along the pixel grid.
+cbuffer corner_constants : register(b1)
+{
+    float2 corner_size;     // render target size in pixels
+    float corner_radius;    // corner radius in pixels
+    float corner_padding;
+};
+
+float4 ps_corner(vs_output input) : SV_Target
+{
+    float2 half_size = corner_size * 0.5;
+    float2 offset = abs(input.position.xy - half_size) - (half_size - corner_radius);
+    float edge = length(max(offset, 0.0)) + min(max(offset.x, offset.y), 0.0) - corner_radius;
+    return float4(0.0, 0.0, 0.0, saturate(0.5 - edge));
+}

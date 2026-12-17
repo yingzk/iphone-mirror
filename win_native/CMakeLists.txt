@@ -25,7 +25,8 @@ file( MAKE_DIRECTORY ${UXPLAY_GENERATED} )
 set( UXPLAY_SHADER_HEADERS )
 foreach( shader_spec "vs_fullscreen;vs_5_0;video_present_vs.h"
                      "ps_nv12;ps_5_0;video_present_ps_nv12.h"
-                     "ps_i420;ps_5_0;video_present_ps_i420.h" )
+                     "ps_i420;ps_5_0;video_present_ps_i420.h"
+                     "ps_corner;ps_5_0;video_present_ps_corner.h" )
   list( GET shader_spec 0 entry_point )
   list( GET shader_spec 1 profile )
   list( GET shader_spec 2 header )
@@ -252,7 +253,7 @@ target_link_directories( uxplay_native PUBLIC ${UXPLAY_FFMPEG_LIBRARY_DIRS} )
 target_link_libraries( uxplay_native PUBLIC
   uxplay_base phone_control
   avcodec swresample avutil
-  d3d11 dxgi dwmapi avrt ole32 oleaut32 uuid user32 gdi32 bcrypt ws2_32 crypt32 iphlpapi cfgmgr32 d2d1 dwrite
+  d3d11 dxgi dcomp dwmapi avrt ole32 oleaut32 uuid user32 gdi32 bcrypt ws2_32 crypt32 iphlpapi cfgmgr32 d2d1 dwrite
   imm32 shcore windowscodecs version shell32 )
 
 # ---- tests (not part of the shipped program) -------------------------------

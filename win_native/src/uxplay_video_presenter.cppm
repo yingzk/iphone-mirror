@@ -118,8 +118,10 @@ export namespace uxplay
 
         // The client area's size.  bottom_inset keeps that many pixels at the
         // bottom free (the window's bar below the picture): the picture is
-        // letterboxed into the rest, which starts at the top.
-        void resize(int client_width, int client_height, int bottom_inset = 0);
+        // letterboxed into the rest, which starts at the top.  corner_radius
+        // (pixels, 0: none) makes the four corners of the whole client area
+        // transparent, with an anti-aliased edge.
+        void resize(int client_width, int client_height, int bottom_inset = 0, int corner_radius = 0);
 
         // Queues a decoded picture to be shown at present_time_ns (local clock).
         void submit(media_source source, std::unique_ptr<decoded_frame> frame, std::int64_t present_time_ns);

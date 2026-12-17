@@ -1661,3 +1661,20 @@ removed in full screen and when maximized. The dim layer gets the same shape in
 `update_dim`. DWM's own rounding is switched off (`DWMWCP_DONOTROUND`): it has
 one fixed radius. Costs of a window region: the edge is not anti-aliased and
 DWM draws no shadow outside it.
+
+1.13.43 (not verified with a phone): the corners are anti-aliased. The window region
+of 1.13.42 is gone (its edge was cut along the pixel grid). The window has
+`WS_EX_NOREDIRECTIONBITMAP` and the presenter shows its swap chain through
+DirectComposition (`attach_composition`: `CreateSwapChainForComposition`,
+`DXGI_ALPHA_MODE_PREMULTIPLIED`, `DXGI_SCALING_STRETCH`; `dcomp` is linked). After
+the picture, `apply_corner_mask` draws `ps_corner` (video_present.hlsl) over the
+back buffer with the blend `source 0, destination * source alpha`: the pixel is
+multiplied by the coverage of a rounded rectangle (signed distance, one pixel of
+soft edge). The radius comes from the window through
+`on_client_resized(..., corner_radius)` / `video_presenter::resize`; 0 in full
+screen and when maximized. The screenshot path (`draw_into`) has no mask. If
+DirectComposition fails, the presenter falls back to the window's own swap chain
+(square corners). `shape_like_phone` now only shapes the dim layer, whose edge is
+still cut along the pixel grid (it is a 17 % darkening). Not known without a look
+at the window: DWM's shadow (`DwmExtendFrameIntoClientArea`) is still square, and
+a window that is shown before its first picture is transparent.

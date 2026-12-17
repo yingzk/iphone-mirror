@@ -161,8 +161,15 @@ namespace uxplay
         // not one Apple publishes.
         constexpr double phone_corner_ratio = 62.0 / 440.0;
 
+        LONG phone_corner_radius(LONG width, LONG height)
+        {
+            return static_cast<LONG>(std::lround(std::min(width, height) * phone_corner_ratio));
+        }
+
         // Shapes a window (its client area is the whole window) with the
-        // phone's corners; an empty size takes the shape away again.
+        // phone's corners, cut along the pixel grid; an empty size takes the
+        // shape away again.  Only for the darkening layer: the picture's window
+        // gets its anti-aliased corners from the presenter.
         void shape_like_phone(HWND target, LONG width, LONG height)
         {
             if (width <= 0 || height <= 0)
@@ -170,7 +177,7 @@ namespace uxplay
                 SetWindowRgn(target, nullptr, TRUE);
                 return;
             }
-            LONG const radius = static_cast<LONG>(std::lround(std::min(width, height) * phone_corner_ratio));
+            LONG const radius = phone_corner_radius(width, height);
             // the right and bottom edges of a rounded region are exclusive, so one more
             HRGN const region = CreateRoundRectRgn(0, 0, width + 1, height + 1, radius * 2, radius * 2);
             if (region != nullptr && SetWindowRgn(target, region, TRUE) == 0)
@@ -412,7 +419,6 @@ namespace uxplay
         // a translucent dark window over the picture while the phone is
         // controlled and another window has the keys (UI thread only)
         HWND dim_window = nullptr;
-        SIZE shaped{0, 0}; // the size the window's rounded shape was made for; empty: none
         bool window_active = true;
         POINT last_pointer{LONG_MIN, LONG_MIN};
         bool fullscreen_wanted = false; // "-fs", then whatever the user last chose
@@ -606,26 +612,17 @@ namespace uxplay
     // nothing black is left behind when the bar is not shown.
     void video_window::state::report_client_size()
     {
-        // the phone's rounded corners, in a window (not full screen, not maximized)
-        if (IsIconic(window) == FALSE)
-        {
-            RECT area{};
-            GetClientRect(window, &area);
-            SIZE const wanted = !is_fullscreen.load() && IsZoomed(window) == FALSE ? SIZE{area.right, area.bottom}
-                                                                                   : SIZE{0, 0};
-            if (wanted.cx != shaped.cx || wanted.cy != shaped.cy)
-            {
-                shape_like_phone(window, wanted.cx, wanted.cy);
-                shaped = wanted;
-            }
-        }
         if (detached || !callbacks.on_client_resized || IsIconic(window) != FALSE)
         {
             return;
         }
         RECT client{};
         GetClientRect(window, &client);
-        callbacks.on_client_resized(client.right, client.bottom, 0);
+        // the phone's rounded corners, in a window (not full screen, not
+        // maximized); the presenter makes them transparent, anti-aliased
+        bool const rounded = !is_fullscreen.load() && IsZoomed(window) == FALSE;
+        callbacks.on_client_resized(client.right, client.bottom, 0,
+                                    rounded ? static_cast<int>(phone_corner_radius(client.right, client.bottom)) : 0);
     }
 
     // The part of the client area the picture occupies: the presenter shows
@@ -2833,8 +2830,11 @@ namespace uxplay
             // keeps resizing and snapping; the frame itself is cut off again
             // in WM_NCCALCSIZE.
             constexpr DWORD window_style = WS_POPUP | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX;
-            HWND const window = CreateWindowExW(0, window_class_name, title.c_str(), window_style, CW_USEDEFAULT,
-                                                CW_USEDEFAULT, 960, 540, nullptr, nullptr, instance, shared);
+            // no redirection bitmap: the picture reaches the screen through
+            // DirectComposition (with alpha, for the anti-aliased corners)
+            HWND const window = CreateWindowExW(WS_EX_NOREDIRECTIONBITMAP, window_class_name, title.c_str(),
+                                                window_style, CW_USEDEFAULT, CW_USEDEFAULT, 960, 540, nullptr, nullptr,
+                                                instance, shared);
             if (window == nullptr)
             {
                 ready.set_value(std::unexpected(make_win32_failure("CreateWindowExW", GetLastError())));

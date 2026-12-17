@@ -6,11 +6,13 @@ module;
 #include <windows.h>
 #include <d3d11_1.h>
 #include <dxgi1_6.h>
+#include <dcomp.h>
 #include <wrl/client.h>
 
 #include "video_present_vs.h"
 #include "video_present_ps_nv12.h"
 #include "video_present_ps_i420.h"
+#include "video_present_ps_corner.h"
 
 module uxplay_video_presenter;
 
@@ -263,15 +265,24 @@ namespace uxplay
         // GPU objects (render thread only, under gpu->context_mutex())
         ComPtr<IDXGISwapChain2> swap_chain;
         owned_handle frame_latency_waitable;
+        // the swap chain is shown through DirectComposition, so that its pixels
+        // have an alpha channel (the anti-aliased rounded corners of the window)
+        ComPtr<IDCompositionDevice> composition_device;
+        ComPtr<IDCompositionTarget> composition_target;
+        ComPtr<IDCompositionVisual> composition_visual;
         ComPtr<ID3D11VertexShader> vertex_shader;
         ComPtr<ID3D11PixelShader> pixel_shader_nv12;
         ComPtr<ID3D11PixelShader> pixel_shader_i420;
+        ComPtr<ID3D11PixelShader> pixel_shader_corner;
+        ComPtr<ID3D11BlendState> corner_blend;
+        ComPtr<ID3D11Buffer> corner_buffer;
         ComPtr<ID3D11SamplerState> sampler;
         ComPtr<ID3D11Buffer> constant_buffer;
         ComPtr<ID3D11RenderTargetView> back_buffer_view;
         int swap_width = 0;
         int swap_height = 0;
         int bottom_inset = 0; // render thread: pixels kept free below the picture
+        int corner_radius = 0; // render thread: radius of the window's rounded corners in pixels (0: square)
 
         // per stream: hardware frame views cached per slice of one decoder texture array
         ID3D11Texture2D *cached_texture = nullptr;
@@ -300,6 +311,7 @@ namespace uxplay
         int requested_width = 0;
         int requested_height = 0;
         int requested_bottom_inset = 0;
+        int requested_corner_radius = 0;
         bool stopping = false;
         presenter_statistics stats;
         std::vector<std::int64_t> interval_lateness;
@@ -315,6 +327,8 @@ namespace uxplay
         void wake() const;
         status create_pipeline();
         status ensure_swap_chain(int width, int height);
+        status attach_composition(IDXGISwapChain1 *chain);
+        void apply_corner_mask();
         void release_stream_objects();
         outcome<plane_views const *> views_for(decoded_frame const &frame);
         status upload(decoded_frame const &frame);
@@ -373,6 +387,81 @@ namespace uxplay
         {
             return std::unexpected(make_hresult_failure("CreateBuffer constants", result));
         }
+        result = device->CreatePixelShader(shader_ps_corner, sizeof(shader_ps_corner), nullptr, &pixel_shader_corner);
+        if (FAILED(result))
+        {
+            return std::unexpected(make_hresult_failure("CreatePixelShader corner", result));
+        }
+        // result = destination * source alpha (colour and alpha alike)
+        D3D11_BLEND_DESC blend_description{};
+        D3D11_RENDER_TARGET_BLEND_DESC &blend = blend_description.RenderTarget[0];
+        blend.BlendEnable = TRUE;
+        blend.SrcBlend = D3D11_BLEND_ZERO;
+        blend.DestBlend = D3D11_BLEND_SRC_ALPHA;
+        blend.BlendOp = D3D11_BLEND_OP_ADD;
+        blend.SrcBlendAlpha = D3D11_BLEND_ZERO;
+        blend.DestBlendAlpha = D3D11_BLEND_SRC_ALPHA;
+        blend.BlendOpAlpha = D3D11_BLEND_OP_ADD;
+        blend.RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
+        result = device->CreateBlendState(&blend_description, &corner_blend);
+        if (FAILED(result))
+        {
+            return std::unexpected(make_hresult_failure("CreateBlendState corner", result));
+        }
+        D3D11_BUFFER_DESC corner_description{};
+        corner_description.ByteWidth = 16; // cbuffer corner_constants
+        corner_description.Usage = D3D11_USAGE_DYNAMIC;
+        corner_description.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+        corner_description.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+        result = device->CreateBuffer(&corner_description, nullptr, &corner_buffer);
+        if (FAILED(result))
+        {
+            return std::unexpected(make_hresult_failure("CreateBuffer corner constants", result));
+        }
+        return {};
+    }
+
+    // Shows the swap chain through DirectComposition: its pixels carry alpha
+    // there, which a swap chain of the window itself cannot do.  The window must
+    // have no redirection bitmap of its own (WS_EX_NOREDIRECTIONBITMAP).
+    status video_presenter::state::attach_composition(IDXGISwapChain1 *chain)
+    {
+        composition_visual.Reset();
+        composition_target.Reset();
+        composition_device.Reset();
+        ComPtr<IDXGIDevice> dxgi_device;
+        HRESULT result = gpu->device()->QueryInterface(IID_PPV_ARGS(&dxgi_device));
+        if (SUCCEEDED(result))
+        {
+            result = DCompositionCreateDevice(dxgi_device.Get(), IID_PPV_ARGS(&composition_device));
+        }
+        if (SUCCEEDED(result))
+        {
+            result = composition_device->CreateTargetForHwnd(window, TRUE, &composition_target);
+        }
+        if (SUCCEEDED(result))
+        {
+            result = composition_device->CreateVisual(&composition_visual);
+        }
+        if (SUCCEEDED(result))
+        {
+            result = composition_visual->SetContent(chain);
+        }
+        if (SUCCEEDED(result))
+        {
+            result = composition_target->SetRoot(composition_visual.Get());
+        }
+        if (SUCCEEDED(result))
+        {
+            result = composition_device->Commit();
+        }
+        if (FAILED(result))
+        {
+            composition_visual.Reset();
+            composition_target.Reset();
+            composition_device.Reset();
+            return std::unexpected(make_hresult_failure("DirectComposition", result));
+        }
         return {};
     }
 
@@ -396,16 +485,36 @@ namespace uxplay
             description.SampleDesc.Count = 1;
             description.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
             description.BufferCount = 2;
-            description.Scaling = DXGI_SCALING_NONE;
             description.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
-            description.AlphaMode = DXGI_ALPHA_MODE_IGNORE;
             description.Flags = DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT;
+            // First through DirectComposition with premultiplied alpha (the
+            // corners of the window are anti-aliased); a composition chain
+            // cannot be DXGI_SCALING_NONE.
+            description.Scaling = DXGI_SCALING_STRETCH;
+            description.AlphaMode = DXGI_ALPHA_MODE_PREMULTIPLIED;
             ComPtr<IDXGISwapChain1> created;
             HRESULT result =
-                gpu->factory()->CreateSwapChainForHwnd(gpu->device(), window, &description, nullptr, nullptr, &created);
+                gpu->factory()->CreateSwapChainForComposition(gpu->device(), &description, nullptr, &created);
+            if (SUCCEEDED(result))
+            {
+                if (status const attached = attach_composition(created.Get()); !attached)
+                {
+                    log::warning("video presentation: {}", attached.error().describe());
+                    result = E_FAIL;
+                }
+            }
             if (FAILED(result))
             {
-                return std::unexpected(make_hresult_failure("CreateSwapChainForHwnd", result));
+                // the window's own swap chain: square corners, but a picture
+                created.Reset();
+                description.Scaling = DXGI_SCALING_NONE;
+                description.AlphaMode = DXGI_ALPHA_MODE_IGNORE;
+                result = gpu->factory()->CreateSwapChainForHwnd(gpu->device(), window, &description, nullptr, nullptr,
+                                                                &created);
+                if (FAILED(result))
+                {
+                    return std::unexpected(make_hresult_failure("CreateSwapChainForHwnd", result));
+                }
             }
             // Alt+Enter is handled by the window (borderless toggle), never DXGI.
             result = gpu->factory()->MakeWindowAssociation(window, DXGI_MWA_NO_ALT_ENTER | DXGI_MWA_NO_WINDOW_CHANGES);
@@ -468,6 +577,10 @@ namespace uxplay
         back_buffer_view.Reset();
         frame_latency_waitable.reset();
         swap_chain.Reset();
+        // the window can have only one composition target at a time
+        composition_visual.Reset();
+        composition_target.Reset();
+        composition_device.Reset();
         swap_width = 0;
         swap_height = 0;
         occluded = false;
@@ -654,8 +767,47 @@ namespace uxplay
                 return std::unexpected(make_hresult_failure("CreateRenderTargetView", result));
             }
         }
-        return draw_into(frame, visible, bilinear_only, back_buffer_view.Get(), swap_width, swap_height,
-                         std::clamp(bottom_inset, 0, std::max(swap_height - 1, 0)));
+        status drawn = draw_into(frame, visible, bilinear_only, back_buffer_view.Get(), swap_width, swap_height,
+                                 std::clamp(bottom_inset, 0, std::max(swap_height - 1, 0)));
+        if (drawn && corner_radius > 0)
+        {
+            apply_corner_mask();
+        }
+        return drawn;
+    }
+
+    // Makes the corners of the back buffer transparent, with a soft edge of
+    // one pixel (the screenshot path does not come through here).
+    void video_presenter::state::apply_corner_mask()
+    {
+        ID3D11DeviceContext *context = gpu->context();
+        D3D11_MAPPED_SUBRESOURCE mapped{};
+        if (FAILED(context->Map(corner_buffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped)))
+        {
+            return;
+        }
+        float const constants[4] = {static_cast<float>(swap_width), static_cast<float>(swap_height),
+                                    static_cast<float>(corner_radius), 0.0F};
+        std::memcpy(mapped.pData, constants, sizeof(constants));
+        context->Unmap(corner_buffer.Get(), 0);
+
+        D3D11_VIEWPORT viewport{};
+        viewport.Width = static_cast<float>(swap_width);
+        viewport.Height = static_cast<float>(swap_height);
+        viewport.MaxDepth = 1.0F;
+        context->RSSetViewports(1, &viewport);
+        ID3D11RenderTargetView *targets[] = {back_buffer_view.Get()};
+        context->OMSetRenderTargets(1, targets, nullptr);
+        float const no_factor[4] = {0.0F, 0.0F, 0.0F, 0.0F};
+        context->OMSetBlendState(corner_blend.Get(), no_factor, 0xFFFFFFFFU);
+        ID3D11Buffer *buffers[] = {corner_buffer.Get()};
+        context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        context->IASetInputLayout(nullptr);
+        context->VSSetShader(vertex_shader.Get(), nullptr, 0);
+        context->PSSetShader(pixel_shader_corner.Get(), nullptr, 0);
+        context->PSSetConstantBuffers(1, 1, buffers);
+        context->Draw(3, 0);
+        context->OMSetBlendState(nullptr, no_factor, 0xFFFFFFFFU);
     }
 
     // The same into any render target of destination_width x
@@ -1044,6 +1196,7 @@ namespace uxplay
                 width = requested_width;
                 height = requested_height;
                 bottom_inset = requested_bottom_inset;
+                corner_radius = requested_corner_radius;
                 redraw_requested = false;
                 release_now = std::exchange(release_requested, false) && !shown;
             }
@@ -1188,13 +1341,14 @@ namespace uxplay
         return std::unique_ptr<video_presenter>{new video_presenter{std::move(created)}};
     }
 
-    void video_presenter::resize(int client_width, int client_height, int bottom_inset)
+    void video_presenter::resize(int client_width, int client_height, int bottom_inset, int corner_radius)
     {
         {
             std::scoped_lock lock{impl->mutex};
             impl->requested_width = std::max(client_width, 1);
             impl->requested_height = std::max(client_height, 1);
             impl->requested_bottom_inset = std::max(bottom_inset, 0);
+            impl->requested_corner_radius = std::max(corner_radius, 0);
             impl->redraw_requested = true;
         }
         impl->wake();
