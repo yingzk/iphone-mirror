@@ -91,6 +91,8 @@ namespace uxplay
         constexpr auto drag_rest = std::chrono::milliseconds{80};
         // how long a tap keeps its keys down
         constexpr auto tap_hold = std::chrono::milliseconds{50};
+        // between the two presses of a double press (Home twice: the App Switcher)
+        constexpr auto double_press_gap = std::chrono::milliseconds{120};
         // shorter than this the phone takes it for a tap (about 1.5 % of the screen)
         constexpr int shortest_gesture = 1000;
         constexpr int full_scale = 65535;
@@ -598,7 +600,7 @@ namespace uxplay
         [[nodiscard]] status send_drag(command const &move);
         [[nodiscard]] status send_keys(std::span<std::uint8_t const> usages);
         [[nodiscard]] status send_tap(std::span<std::uint8_t const> usages);
-        void press_button(phone_button button);
+        bool press_button(phone_button button, int presses = 1);
         void release_everything();
         [[nodiscard]] status handle(command const &next);
         [[nodiscard]] std::optional<session_problem> serve();
@@ -1118,12 +1120,14 @@ namespace uxplay
 
     // One press of a hardware button.  Its service is another one than the
     // touch screen's; what goes wrong with it does not end the session.
-    void remote_control::state::press_button(phone_button button)
+    // (presses: 2 is a double press, as the App Switcher's Home double press;
+    // false when nothing reached the phone)
+    bool remote_control::state::press_button(phone_button button, int presses)
     {
         auto const code = std::ranges::find(button_codes, button, &button_code::button);
         if (code == button_codes.end())
         {
-            return;
+            return false;
         }
         if (!directory->offers(button_service_name))
         {
@@ -1131,24 +1135,34 @@ namespace uxplay
             {
                 log::warning("remote control: the phone offers no service for its buttons ({})", button_service_name);
             }
-            return;
+            return false;
         }
         outcome<std::unique_ptr<remote_xpc_connection>> const buttons = directory->connect(button_service_name);
         if (!buttons)
         {
             log::warning("remote control: the button was not pressed ({})", buttons.error().describe());
-            return;
+            return false;
         }
-        status sent = (*buttons)->send(button_event(*code, button_down));
-        if (sent)
+        status sent{};
+        for (int press = 0; press < presses && sent; ++press)
         {
-            static_cast<void>(pause(code->held));
-            sent = (*buttons)->send(button_event(*code, button_up));
+            if (press > 0)
+            {
+                static_cast<void>(pause(double_press_gap));
+            }
+            sent = (*buttons)->send(button_event(*code, button_down));
+            if (sent)
+            {
+                static_cast<void>(pause(code->held));
+                sent = (*buttons)->send(button_event(*code, button_up));
+            }
         }
         if (!sent)
         {
             log::warning("remote control: the button was not pressed ({})", sent.error().describe());
+            return false;
         }
+        return true;
     }
 
     // Nothing stays pressed on the phone.  (As far as the phone can be told:
@@ -1199,6 +1213,15 @@ namespace uxplay
         case command::kind::swipe:
             return send_gesture(next, swipe_travel, std::chrono::milliseconds::zero());
         case command::kind::app_switcher:
+            // Home pressed twice opens the App Switcher on every iPhone; the
+            // swipe up and hold from the bottom is the way when the phone
+            // offers no service for its buttons
+            if (std::ranges::none_of(down, [](auto const &finger) { return finger.has_value(); }) &&
+                press_button(phone_button::home, 2))
+            {
+                log::debug("remote control: App Switcher (Home pressed twice)");
+                return {};
+            }
             return send_app_switcher();
         case command::kind::drag:
             return send_drag(next);
