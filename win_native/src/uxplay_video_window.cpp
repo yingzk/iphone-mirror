@@ -43,28 +43,23 @@ namespace uxplay
         constexpr UINT_PTR cursor_timer_id = 1;
         // While the button holds a finger down on the phone the finger is
         // reported again at this pace even when the pointer rests, so the
-        // phone sees a finger that stopped (the App Switcher's pause).
+        // phone sees a finger that stopped.
         constexpr UINT_PTR pointer_hold_timer_id = 2;
         constexpr UINT pointer_hold_interval_ms = 16;
         // A press this close to the picture's bottom edge (share of its
         // height, never thinner than a few DIP: a real finger has the whole
-        // home indicator to aim at) is the phone's swipe up from the bottom.
-        // No finger goes down until the pointer moves: a press that hardly
-        // moves is a tap where it was; a first movement mostly upward puts a
-        // finger on the phone's bottom edge that follows the pointer up, so
-        // the phone shows its own transition (the app shrinks into a card);
-        // a first movement sideways or down is an ordinary finger from where
-        // the button went down.  The phone does not always take that finger
-        // for its own swipe from the bottom, so the window decides too: up
-        // and held still (bottom_swipe_pause) lifts the finger and opens the
-        // App Switcher (Home pressed twice, which works every time); up and
-        // let go without a pause lifts it and presses Home.  The bottom bar
-        // below the picture drags the window.
+        // home indicator to aim at) is a swipe up from the bottom.  No finger
+        // goes to the phone for it: the phone does not take an injected touch
+        // on its bottom edge for its own home gesture (in an app it only drags
+        // the content, on the home screen it does nothing), so the window
+        // opens the App Switcher itself (Home pressed twice) as soon as the
+        // pointer has gone up bottom_swipe_least_travel, while the swipe is
+        // still moving.  A press that hardly moves is a tap where it was; a
+        // first movement sideways or down is an ordinary finger from where the
+        // button went down.  The bottom bar below the picture drags the window.
         constexpr double bottom_swipe_band = 0.08;
         constexpr int bottom_swipe_band_least_dip = 28;
-        constexpr double bottom_swipe_start = 0.997; // the finger's first row: just inside the edge
         constexpr double bottom_swipe_least_travel = 0.04; // share of the picture's height
-        constexpr auto bottom_swipe_pause = std::chrono::milliseconds{150};
         constexpr int bottom_swipe_still_dip = 5; // smaller movements are a pointer held still
         // same idle time as the control bar (media-player behaviour)
         constexpr UINT cursor_hide_delay_ms = 3000;
@@ -426,16 +421,9 @@ namespace uxplay
         bool pointer_pressed = false;           // the left button is a finger on the phone
         std::pair<double, double> pointer_position{}; // where it was last, as fractions of the picture
         // a swipe up from the bottom (see bottom_swipe_band): pressed on the
-        // bottom band (swiping), then a finger on the phone's bottom edge that
-        // follows the pointer (edge_finger, with pointer_pressed); where it
-        // was pressed, where the pointer last rested and since when (client
-        // coordinates); whether the pause already opened the App Switcher
+        // bottom band (swiping); where it was pressed (client coordinates)
         bool swiping = false;
-        bool edge_finger = false;
         POINT swipe_from{};
-        POINT swipe_still_at{};
-        std::chrono::steady_clock::time_point swipe_moved_at{};
-        bool switcher_opened = false;
         // when the last move went to the phone: the hold timer does not repeat
         // the position right after a move already gave it
         std::chrono::steady_clock::time_point pointer_moved_at{};
@@ -454,7 +442,6 @@ namespace uxplay
         void move_bottom_swipe(POINT client);
         void end_bottom_swipe(std::optional<POINT> released);
         [[nodiscard]] double bottom_swipe_travel(POINT client) const;
-        [[nodiscard]] std::pair<double, double> edge_finger_position(POINT client) const;
         [[nodiscard]] bool control_key(bool pressed, WPARAM key, LPARAM details);
         [[nodiscard]] bool ime_active(bool &composing) const;
         void update_dim();
@@ -685,8 +672,8 @@ namespace uxplay
                          (client.y - picture.top + 0.5) / height};
     }
 
-    // A press on the picture's bottom band: the phone's swipe up from the
-    // bottom (see bottom_swipe_band).  No finger goes down yet.
+    // A press on the picture's bottom band: a swipe up from the bottom (see
+    // bottom_swipe_band).  No finger goes down yet.
     void video_window::state::begin_bottom_swipe(POINT client)
     {
         if (!controlling() || pointer_pressed || swiping)
@@ -694,13 +681,8 @@ namespace uxplay
             return;
         }
         swiping = true;
-        edge_finger = false;
-        switcher_opened = false;
         swipe_from = client;
-        swipe_still_at = client;
-        swipe_moved_at = std::chrono::steady_clock::now();
         SetCapture(window);
-        SetTimer(window, pointer_hold_timer_id, pointer_hold_interval_ms, nullptr);
     }
 
     // How far the swipe went up from its press, as a share of the picture's height.
@@ -711,67 +693,47 @@ namespace uxplay
         return height > 0 ? static_cast<double>(swipe_from.y - client.y) / height : 0.0;
     }
 
-    // Where the finger on the phone's bottom edge is for the pointer at
-    // `client`: across with the pointer, up from the edge by as much as the
-    // pointer went up from its press (the press itself is the edge).
-    std::pair<double, double> video_window::state::edge_finger_position(POINT client) const
-    {
-        RECT const picture = picture_rectangle();
-        LONG const width = picture.right - picture.left;
-        double const across = width > 0 ? std::clamp((client.x - picture.left + 0.5) / width, 0.0, 1.0) : 0.5;
-        return {across, std::clamp(bottom_swipe_start - bottom_swipe_travel(client), 0.0, 1.0)};
-    }
-
     // The pointer moved during a swipe from the bottom.
     void video_window::state::move_bottom_swipe(POINT client)
     {
-        auto const now = std::chrono::steady_clock::now();
-        int const still = MulDiv(bottom_swipe_still_dip, static_cast<int>(GetDpiForWindow(window)), 96);
-        if (std::abs(client.x - swipe_still_at.x) > still || std::abs(client.y - swipe_still_at.y) > still)
+        if (!swiping)
         {
-            swipe_still_at = client;
-            swipe_moved_at = now;
-        }
-        if (edge_finger)
-        {
-            // the finger on the edge follows the pointer
-            std::pair<double, double> const position = edge_finger_position(client);
-            if (position != pointer_position)
-            {
-                pointer_position = position;
-                pointer_moved_at = now;
-                if (!detached && callbacks.on_pointer)
-                {
-                    callbacks.on_pointer(pointer_action::move, pointer_position.first, pointer_position.second);
-                }
-            }
             return;
         }
+        int const still = MulDiv(bottom_swipe_still_dip, static_cast<int>(GetDpiForWindow(window)), 96);
         LONG const up = swipe_from.y - client.y;
         LONG const across = std::abs(client.x - swipe_from.x);
         if (up <= still && across <= still)
         {
             return; // not moved yet: still maybe a tap
         }
-        pointer_pressed = true;
-        pointer_moved_at = now;
         if (up > across)
         {
-            // the swipe: a finger goes down on the phone's bottom edge below
-            // where the button went down, and moves to where the pointer is
-            edge_finger = true;
-            pointer_position = {edge_finger_position(swipe_from).first, bottom_swipe_start};
-            if (!detached && callbacks.on_pointer)
+            // the swipe up: the App Switcher opens at once, while the pointer
+            // is still on its way up
+            if (bottom_swipe_travel(client) >= bottom_swipe_least_travel)
             {
-                callbacks.on_pointer(pointer_action::press, pointer_position.first, pointer_position.second);
+                double const travel = bottom_swipe_travel(client);
+                swiping = false;
+                if (GetCapture() == window)
+                {
+                    ReleaseCapture();
+                }
+                log::info("swipe up from the bottom: App Switcher ({:.0f} % of the picture)", travel * 100.0);
+                if (!detached && callbacks.on_app_switcher)
+                {
+                    callbacks.on_app_switcher();
+                }
             }
-            move_bottom_swipe(client);
             return;
         }
         // sideways or down: an ordinary finger from where the button went
         // down (the window's own handling moves it on from here)
         swiping = false;
+        pointer_pressed = true;
+        pointer_moved_at = std::chrono::steady_clock::now();
         pointer_position = picture_fraction(swipe_from, true).value_or(std::pair{0.5, 1.0});
+        SetTimer(window, pointer_hold_timer_id, pointer_hold_interval_ms, nullptr);
         if (!detached && callbacks.on_pointer)
         {
             callbacks.on_pointer(pointer_action::press, pointer_position.first, pointer_position.second);
@@ -779,46 +741,24 @@ namespace uxplay
     }
 
     // The button is let go (`released`), or the mouse went elsewhere (empty).
-    // No finger yet: a tap where it was pressed (only on a release).  The
-    // finger on the edge lifts (it already has when the pause opened the App
-    // Switcher); let go up from the edge, Home is pressed.
+    // No finger went down: a release is a tap where it was pressed.
     void video_window::state::end_bottom_swipe(std::optional<POINT> released)
     {
         if (!std::exchange(swiping, false))
         {
             return;
         }
-        if (!std::exchange(edge_finger, false))
+        if (GetCapture() == window)
         {
-            KillTimer(window, pointer_hold_timer_id);
-            if (GetCapture() == window)
-            {
-                ReleaseCapture();
-            }
-            if (released && !detached && callbacks.on_pointer)
-            {
-                if (auto const position = picture_fraction(swipe_from, true); position)
-                {
-                    callbacks.on_pointer(pointer_action::press, position->first, position->second);
-                    callbacks.on_pointer(pointer_action::release, position->first, position->second);
-                }
-            }
-            return;
+            ReleaseCapture();
         }
-        if (std::exchange(switcher_opened, false))
+        if (released && !detached && callbacks.on_pointer)
         {
-            KillTimer(window, pointer_hold_timer_id);
-            if (GetCapture() == window)
+            if (auto const position = picture_fraction(swipe_from, true); position)
             {
-                ReleaseCapture();
+                callbacks.on_pointer(pointer_action::press, position->first, position->second);
+                callbacks.on_pointer(pointer_action::release, position->first, position->second);
             }
-            return;
-        }
-        bool const went_up = released && bottom_swipe_travel(*released) >= bottom_swipe_least_travel;
-        release_remote_input();
-        if (went_up && !detached && callbacks.on_home_button)
-        {
-            callbacks.on_home_button();
         }
     }
 
@@ -2621,29 +2561,6 @@ namespace uxplay
         case WM_TIMER:
             if (wparam == pointer_hold_timer_id)
             {
-                if (swiping && edge_finger && !switcher_opened &&
-                    std::chrono::steady_clock::now() - swipe_moved_at >= bottom_swipe_pause)
-                {
-                    // up from the bottom and held still: the finger lifts
-                    // where it is and the App Switcher opens, once
-                    POINT cursor{};
-                    GetCursorPos(&cursor);
-                    ScreenToClient(window, &cursor);
-                    if (bottom_swipe_travel(cursor) >= bottom_swipe_least_travel)
-                    {
-                        switcher_opened = true;
-                        pointer_pressed = false;
-                        if (!detached && callbacks.on_pointer)
-                        {
-                            callbacks.on_pointer(pointer_action::release, pointer_position.first,
-                                                 pointer_position.second);
-                        }
-                        if (!detached && callbacks.on_app_switcher)
-                        {
-                            callbacks.on_app_switcher();
-                        }
-                    }
-                }
                 // the finger still rests where the pointer is; not right after
                 // a move, which has just said where it is (a second report of
                 // the same position makes the phone see the finger stop)
@@ -2653,7 +2570,7 @@ namespace uxplay
                 {
                     callbacks.on_pointer(pointer_action::move, pointer_position.first, pointer_position.second);
                 }
-                else if (!pointer_pressed && !swiping)
+                else if (!pointer_pressed)
                 {
                     KillTimer(window, pointer_hold_timer_id);
                 }

@@ -1349,9 +1349,10 @@ namespace uxplay
             if (std::ranges::none_of(down, [](auto const &finger) { return finger.has_value(); }) &&
                 press_button(phone_button::home, 2))
             {
-                log::debug("remote control: App Switcher (Home pressed twice)");
+                log::info("remote control: App Switcher (Home pressed twice)");
                 return {};
             }
+            log::info("remote control: App Switcher by a swipe from the bottom edge (Home was not pressed twice)");
             return send_app_switcher();
         case command::kind::drag:
             return send_drag(next);
