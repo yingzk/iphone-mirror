@@ -395,14 +395,24 @@ Engine modules (`win_native/src`, C++26 named modules, `import std;`):
   when the head changes; the queue lock is never held across a draw or
   Present. Process priority (above normal) and the power-throttling opt-out
   apply only while a stream is shown (`system_tuning::set_session_active`).
-* **Window placement:** a portrait stream opens at 0.9 of the work-area
-  height, a landscape one at 0.5 of the work-area width (not below 960 DIP,
-  never above 0.95 of the work area). `WM_SIZING` keeps the stream's aspect
-  ratio; the size the user leaves (as a fraction of the work area) and the
-  window centre are remembered per orientation (`window_landscape_permille`,
-  `window_portrait_permille`, `window_center_x/y`) and reused on rotation and
-  on the next start. A rotation while fullscreen or maximized is applied when
-  that state is left.
+* **Window placement:** the window is the picture alone - no title bar and no
+  rows kept free below it; the bottom bar is a strip that hangs just below the
+  window (an overlay window of its own) and is there only while the pointer is
+  at the picture's bottom edge or on the bar, so nothing black is left behind
+  when it is not shown. A portrait stream opens at 0.9 of the work-area height,
+  a landscape one at 0.5 of the work-area width (not below 960 DIP, never
+  above 0.95 of the work area; the work area keeps room for the bar below the
+  window). `WM_SIZING` keeps the stream's aspect ratio; the size the user
+  leaves (as a fraction of the work area) and the window centre are remembered
+  per orientation (`window_landscape_permille`, `window_portrait_permille`,
+  `window_center_x/y`) and reused on rotation and on the next start. A rotation
+  while fullscreen or maximized is applied when that state is left. The
+  window's bottom edge to resize from is the bottom bar (the picture's bottom
+  edge is the phone's); in a maximized window the bar lies over the window's
+  bottom edge. While the user drags or resizes the window (the modal move
+  loop) the dimming layer stays hidden (`update_dim`), so moving the window by
+  the bar or by its edges does not carry a full-window layered update on every
+  step; the bar itself follows the window while it is dragged.
 * **System side effects:** UxPlay changes the PC only through two opt-in,
   UAC-confirmed actions on the iPhone's network adapter — the cellular-data
   guard (netsh) and re-enabling a disabled adapter (pnputil); see the USB
@@ -1601,3 +1611,13 @@ The bottom-edge gesture through `IndigoDigitizerEvent` (1.13.37, from
 pymobiledevice3's `hid_service.py`) is likewise unverified on a phone: the
 earlier touchscreen-report swipe (1.13.35, 1.13.36) did not open the App
 Switcher on the user's phone because that report carries no edge attribute.
+
+1.13.38 (not verified on screen): the bottom bar is a dark strip that hangs
+below the window and the window is the picture alone; the bar fades out at
+once when the pointer leaves it (owner `WM_MOUSELEAVE` and hover off the
+bottom band call `video_overlay::pointer_left`), and the dimming layer is kept
+hidden during the modal move/size loop. The owner's log of the 1.13.37 run
+shows the landscape stream (3840x1766) filling its frame and the automatic
+crop enabled for 10 s in landscape without a decision, which points at the
+phone's own landscape content (or a maximized/fullscreen window) for the black
+sides reported in landscape; not yet confirmed by a screenshot.

@@ -408,6 +408,7 @@ namespace uxplay
         bool placing = false;                     // place_for_video is moving the window
         bool resized_by_user = false;             // a WM_SIZING drag is in progress
         bool size_move_loop = false;              // the user is moving or sizing the window (modal loop)
+        bool owner_mouse_tracked = false;         // TME_LEAVE is armed on the window itself
         // UI thread only: framing a crop by hand
         bool framing = false;      // armed: the next drag frames the part to show
         bool framing_drag = false; // the button is down
@@ -452,7 +453,6 @@ namespace uxplay
         void destroy_dim();
 
         [[nodiscard]] RECT picture_rectangle() const;
-        [[nodiscard]] int bottom_inset() const;
         void report_client_size();
         void owner_changed_overlays();
         void begin_framing();
@@ -573,15 +573,10 @@ namespace uxplay
         }
     }
 
-    // The rows at the bottom of the client area kept free for the bar below
-    // the picture: all of the windowed picture's life (framing included, so
-    // the picture does not jump), none in full screen.
-    int video_window::state::bottom_inset() const
-    {
-        return is_fullscreen.load() ? 0 : chrome_bar_pixels(window);
-    }
-
-    // The presenter learns the client area and the rows kept below the picture.
+    // The presenter learns the client area.  The window is the picture alone:
+    // the bottom bar is a strip that hangs just below the window (an overlay
+    // window of its own), so there are no rows kept free inside the client and
+    // nothing black is left behind when the bar is not shown.
     void video_window::state::report_client_size()
     {
         if (detached || !callbacks.on_client_resized || IsIconic(window) != FALSE)
@@ -590,18 +585,17 @@ namespace uxplay
         }
         RECT client{};
         GetClientRect(window, &client);
-        callbacks.on_client_resized(client.right, client.bottom, bottom_inset());
+        callbacks.on_client_resized(client.right, client.bottom, 0);
     }
 
     // The part of the client area the picture occupies: the presenter shows
-    // it with its aspect ratio in the client area above the bar's rows,
-    // centred (bars only when the window has another shape: fullscreen,
-    // maximized).
+    // it with its aspect ratio in the client area, centred (bars only when the
+    // window has another shape: fullscreen, maximized).
     RECT video_window::state::picture_rectangle() const
     {
         RECT client{};
         GetClientRect(window, &client);
-        LONG const fit_height = std::max<LONG>(client.bottom - bottom_inset(), 1);
+        LONG const fit_height = std::max<LONG>(client.bottom, 1);
         if (video_width <= 0 || video_height <= 0 || client.right <= 0 || client.bottom <= 0)
         {
             client.bottom = fit_height;
@@ -852,16 +846,30 @@ namespace uxplay
         {
             return;
         }
-        bool const show = is_visible.load() && controlling() && !window_active;
+        // While the user drags or resizes the window (a modal loop, the window
+        // is usually not the active one then) the layer stays away: moving it
+        // along with every step of the loop is what made the drag lag.  It
+        // comes back when the loop ends (WM_EXITSIZEMOVE).
+        bool const show = is_visible.load() && controlling() && !window_active && !size_move_loop;
         if (!show)
         {
-            ShowWindow(dim_window, SW_HIDE);
+            if (IsWindowVisible(dim_window) != FALSE)
+            {
+                ShowWindow(dim_window, SW_HIDE);
+            }
             return;
         }
         RECT client{};
         GetClientRect(window, &client);
         POINT origin{0, 0};
         ClientToScreen(window, &origin);
+        RECT current{};
+        if (IsWindowVisible(dim_window) != FALSE && GetWindowRect(dim_window, &current) != FALSE &&
+            current.left == origin.x && current.top == origin.y && current.right - current.left == client.right &&
+            current.bottom - current.top == client.bottom)
+        {
+            return; // already there: a move of the window that changed nothing visible
+        }
         SetWindowPos(dim_window, nullptr, origin.x, origin.y, client.right, client.bottom,
                      SWP_NOACTIVATE | SWP_NOZORDER | SWP_SHOWWINDOW);
     }
@@ -1206,7 +1214,8 @@ namespace uxplay
         for (int attempt = 0; attempt < 2; ++attempt)
         {
             UINT const dpi = GetDpiForWindow(window);
-            // the bottom bar stays outside the picture, below it
+            // the bottom bar hangs below the window: the work area keeps room
+            // for it under the picture
             int const bars = MulDiv(chrome_bar_height_dip, static_cast<int>(dpi), 96);
             double const picture_height_limit = std::max(work_height - bars, 1.0);
             double scale = 0.0;
@@ -1227,7 +1236,7 @@ namespace uxplay
             scale = std::min({scale, work_width * largest_fraction / video_width,
                               picture_height_limit * largest_fraction / video_height});
             RECT client{0, 0, static_cast<LONG>(std::lround(video_width * scale)),
-                        static_cast<LONG>(std::lround(video_height * scale)) + bars};
+                        static_cast<LONG>(std::lround(video_height * scale))};
             if ((style & WS_CAPTION) == WS_CAPTION)
             {
                 AdjustWindowRectExForDpi(&client, style, FALSE, 0, dpi);
@@ -1237,9 +1246,9 @@ namespace uxplay
             int const left =
                 std::clamp(static_cast<int>(center.x) - outer_width / 2, static_cast<int>(work.left),
                            std::max(static_cast<int>(work.left), static_cast<int>(work.right) - outer_width));
-            int const top =
-                std::clamp(static_cast<int>(center.y) - outer_height / 2, static_cast<int>(work.top),
-                           std::max(static_cast<int>(work.top), static_cast<int>(work.bottom) - outer_height));
+            int const top = std::clamp(static_cast<int>(center.y) - outer_height / 2, static_cast<int>(work.top),
+                                       std::max(static_cast<int>(work.top),
+                                                static_cast<int>(work.bottom) - outer_height - bars));
             SetWindowPos(window, nullptr, left, top, outer_width, outer_height, SWP_NOZORDER | SWP_NOACTIVATE);
             if (GetDpiForWindow(window) == dpi)
             {
@@ -1268,14 +1277,12 @@ namespace uxplay
         int const frame_height = frame.bottom - frame.top;
         double const aspect = static_cast<double>(video_width) / video_height;
         int const minimum_edge = MulDiv(minimum_client_edge, static_cast<int>(dpi), 96);
-        // the bottom bar stays outside the picture, below it
-        int const bars = MulDiv(chrome_bar_height_dip, static_cast<int>(dpi), 96);
         int const client_width_now = std::max(static_cast<int>(outer.right - outer.left) - frame_width, 1);
         int const client_height_now = std::max(static_cast<int>(outer.bottom - outer.top) - frame_height, 1);
 
         bool const height_leads = edge == WMSZ_TOP || edge == WMSZ_BOTTOM;
         int picture_width = client_width_now;
-        int picture_height = std::max(client_height_now - bars, 1);
+        int picture_height = client_height_now;
         if (height_leads)
         {
             picture_width = static_cast<int>(std::lround(picture_height * aspect));
@@ -1299,7 +1306,7 @@ namespace uxplay
             }
         }
         int const client_width = picture_width;
-        int const client_height = picture_height + bars;
+        int const client_height = picture_height;
         int const outer_width = client_width + frame_width;
         int const outer_height = client_height + frame_height;
         // the edge or corner being dragged moves; the opposite one stays
@@ -1362,9 +1369,9 @@ namespace uxplay
         }
         else
         {
-            // the bars are not part of the picture's size (the same share
-            // place_for_video takes of the work area without the bars)
-            double const picture_height = std::max((client.bottom - client.top) - 1.0 * chrome_bar_pixels(window), 1.0);
+            // the work area keeps room for the bar below the window (the same
+            // share place_for_video takes of it)
+            double const picture_height = std::max(1.0 * (client.bottom - client.top), 1.0);
             double const picture_height_limit = std::max(work_height - 1.0 * chrome_bar_pixels(window), 1.0);
             portrait_fraction = std::clamp(picture_height / picture_height_limit, smallest_fraction, largest_fraction);
             store_number(setting_portrait_size,
@@ -1906,7 +1913,10 @@ namespace uxplay
             bool const left = cursor.x < edge;
             bool const right = cursor.x >= client.right - edge;
             bool const top = cursor.y < edge;
-            bool const bottom = cursor.y >= client.bottom - edge;
+            // The picture's bottom edge is the phone's bottom edge (the swipe
+            // up from the bottom starts there) and stays the phone's: the
+            // window's bottom edge to resize from is the bottom bar, which
+            // hangs below the picture and takes its own edges.
             if (top && left)
             {
                 return HTTOPLEFT;
@@ -1914,14 +1924,6 @@ namespace uxplay
             if (top && right)
             {
                 return HTTOPRIGHT;
-            }
-            if (bottom && left)
-            {
-                return HTBOTTOMLEFT;
-            }
-            if (bottom && right)
-            {
-                return HTBOTTOMRIGHT;
             }
             if (left)
             {
@@ -1934,10 +1936,6 @@ namespace uxplay
             if (top)
             {
                 return HTTOP;
-            }
-            if (bottom)
-            {
-                return HTBOTTOM; // (the swipe up from the bottom starts on the picture's bottom band)
             }
             return HTCLIENT;
         }
@@ -2107,30 +2105,32 @@ namespace uxplay
             }
             break;
         case WM_ENTERSIZEMOVE:
-            // dragging the window must stay light: the bars go away for the
-            // duration of the modal move loop and come back when it ends
+            // dragging the window must stay light: the dimming layer goes away
+            // for the duration of the modal move loop (update_dim keeps it
+            // away) and comes back when the loop ends; the bottom bar moves
+            // along with the window
             size_move_loop = true;
-            if (nav_bar)
+            if (dim_window != nullptr && IsWindowVisible(dim_window) != FALSE)
             {
-                nav_bar->hide();
+                ShowWindow(dim_window, SW_HIDE);
             }
             return 0;
         case WM_EXITSIZEMOVE:
             size_move_loop = false;
             remember_placement(std::exchange(resized_by_user, false));
             owner_changed_overlays();
+            update_dim();
             return 0;
         case WM_MOVE:
-            if (!size_move_loop)
+            if (overlay && !size_move_loop)
             {
-                if (overlay)
-                {
-                    overlay->owner_changed();
-                }
-                if (nav_bar)
-                {
-                    nav_bar->owner_changed();
-                }
+                overlay->owner_changed();
+            }
+            if (nav_bar)
+            {
+                // the bar hangs below the window: it moves along, also while
+                // the user drags the window by it
+                nav_bar->owner_changed();
             }
             update_dim();
             return 0;
@@ -2545,6 +2545,15 @@ namespace uxplay
                 break;
             }
             last_pointer = pointer;
+            if (!owner_mouse_tracked)
+            {
+                owner_mouse_tracked = true;
+                TRACKMOUSEEVENT track{};
+                track.cbSize = sizeof(track);
+                track.dwFlags = TME_LEAVE;
+                track.hwndTrack = window;
+                TrackMouseEvent(&track);
+            }
             show_cursor_again();
             // the fading bar belongs to full screen only: the windowed window
             // has its title bar and its bottom bar, the picture stays clear
@@ -2562,8 +2571,9 @@ namespace uxplay
                     overlay->activity();
                 }
             }
-            // the bottom bar has no background and stays hidden: the pointer
-            // coming over its edge of the window shows it
+            // The bottom bar hangs just below the picture and is there only
+            // while the pointer is at the picture's bottom edge or on the bar
+            // itself: away from it the bar fades out at once.
             if (!is_fullscreen.load() && !framing && !pointer_pressed && !swiping && is_visible.load() && nav_bar)
             {
                 RECT client{};
@@ -2573,12 +2583,43 @@ namespace uxplay
                 {
                     nav_bar->activity();
                 }
+                else
+                {
+                    nav_bar->pointer_left();
+                }
             }
             if (is_fullscreen.load())
             {
                 SetTimer(window, cursor_timer_id, cursor_hide_delay_ms, nullptr);
             }
             break;
+        }
+        case WM_MOUSELEAVE:
+        {
+            owner_mouse_tracked = false;
+            if (nav_bar && !size_move_loop)
+            {
+                // the pointer left the picture: only a pointer that went down
+                // onto the bar below the window keeps the bar shown
+                POINT cursor{};
+                GetCursorPos(&cursor);
+                POINT origin{0, 0};
+                ClientToScreen(window, &origin);
+                RECT client{};
+                GetClientRect(window, &client);
+                int const bar = chrome_bar_pixels(window);
+                bool const on_bar_x = cursor.x >= origin.x && cursor.x < origin.x + client.right;
+                bool const on_bar_y = IsZoomed(window) != FALSE
+                                          ? (cursor.y >= origin.y + client.bottom - bar &&
+                                             cursor.y < origin.y + client.bottom)
+                                          : (cursor.y >= origin.y + client.bottom &&
+                                             cursor.y < origin.y + client.bottom + bar);
+                if (!(on_bar_x && on_bar_y))
+                {
+                    nav_bar->pointer_left();
+                }
+            }
+            return 0;
         }
         case WM_TIMER:
             if (wparam == pointer_hold_timer_id)
@@ -2624,7 +2665,7 @@ namespace uxplay
             auto *limits = reinterpret_cast<MINMAXINFO *>(lparam);
             int const minimum_edge = MulDiv(minimum_client_edge, static_cast<int>(GetDpiForWindow(window)), 96);
             limits->ptMinTrackSize.x = minimum_edge;
-            limits->ptMinTrackSize.y = minimum_edge + chrome_bar_pixels(window);
+            limits->ptMinTrackSize.y = minimum_edge;
             return 0;
         }
         case WM_DPICHANGED:

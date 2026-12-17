@@ -28,8 +28,6 @@ namespace uxplay
         constexpr UINT_PTR fade_timer_id = 2;
         // like a media player: controls leave after a few seconds without movement
         constexpr UINT idle_hide_ms = 3000;
-        // the bottom bar goes away soon after the pointer leaves it
-        constexpr UINT hover_hide_ms = 200;
         constexpr UINT fade_tick_ms = 15;
         constexpr int fade_in_step = 64;  // ~60 ms
         constexpr int fade_out_step = 24; // ~160 ms
@@ -60,10 +58,6 @@ namespace uxplay
         constexpr float compact_side_margin = 12.0F;
         // the product name at the left end of the bottom bar
         constexpr std::wstring_view product_name = L"MirrorDock";
-        // The bottom bar has no background: this is the alpha of their otherwise
-        // invisible fill, so that the whole bar takes the mouse (a layered
-        // window lets the mouse through where its alpha is zero)
-        constexpr float bar_hit_alpha = 1.0F / 255.0F;
         constexpr float chip_padding = 12.0F;
         constexpr float chip_icon_width = 18.0F;
         constexpr float corner_radius = 8.0F;
@@ -193,6 +187,7 @@ namespace uxplay
         void update_persistent();
         LRESULT edge_hit(LPARAM lparam) const;
         void show();
+        void pointer_left();
         void begin_fade_out();
         void hide_now();
         void show_notice(std::wstring_view text);
@@ -440,14 +435,15 @@ namespace uxplay
         drawn_dpi = dpi;
     }
 
-    // The bottom bar, the window's only bar: no background of its own (the
-    // window's black below the picture shows through).  From the left: the
-    // product name (a drag handle for the window), then Home at the right
-    // end.  (The App Switcher is the swipe up from the bottom or Ctrl+2; the
-    // settings and closing the window are in the menu, a right click.)
+    // The bottom bar, the window's only bar: a dark strip that hangs just
+    // below the picture (the window itself is the picture alone, with nothing
+    // left behind when the bar is not there).  From the left: the product
+    // name (a drag handle for the window), then Home at the right end.  (The
+    // App Switcher is the swipe up from the bottom or Ctrl+2; the settings
+    // and closing the window are in the menu, a right click.)
     void video_overlay::state::draw_nav_bar(float width, float height)
     {
-        brush->SetColor(rgba(0.0F, 0.0F, 0.0F, bar_hit_alpha));
+        brush->SetColor(rgba(0.07F, 0.07F, 0.08F, 0.88F));
         target->FillRectangle(D2D1_RECT_F{0.0F, 0.0F, width, height}, brush.Get());
 
         float const top = (height - compact_row_height) / 2.0F;
@@ -713,8 +709,9 @@ namespace uxplay
             place == overlay_place::player
                 ? static_cast<int>(std::lround(bar_height * dpi / 96.0F))
                 : MulDiv(chrome_bar_height_dip, static_cast<int>(GetDpiForWindow(owner)), 96);
-        int const height = std::min(static_cast<int>(client.bottom), bar_pixels);
         int const width = static_cast<int>(client.right);
+        int const height = place == overlay_place::nav_bar ? bar_pixels
+                                                           : std::min(static_cast<int>(client.bottom), bar_pixels);
         if (width <= 0 || height <= 0)
         {
             hide_now();
@@ -723,7 +720,25 @@ namespace uxplay
         POINT const before = position;
         if (place == overlay_place::nav_bar)
         {
-            position = POINT{origin.x, origin.y + client.bottom - height};
+            // The window is the picture alone: the bar hangs just below it (on
+            // the desktop, or on the taskbar when the window sits at the bottom
+            // of the screen).  A maximized window has no room below it, so the
+            // bar lies over its bottom edge there.
+            position = POINT{origin.x, origin.y + client.bottom};
+            if (IsZoomed(owner) != FALSE)
+            {
+                position.y -= height;
+            }
+            else
+            {
+                MONITORINFO info{};
+                info.cbSize = sizeof(info);
+                if (GetMonitorInfoW(MonitorFromWindow(owner, MONITOR_DEFAULTTONEAREST), &info) != FALSE &&
+                    position.y + height > info.rcMonitor.bottom)
+                {
+                    position.y = info.rcMonitor.bottom - height;
+                }
+            }
         }
         else
         {
@@ -818,6 +833,31 @@ namespace uxplay
         }
         fading_out = true;
         SetTimer(window, fade_timer_id, fade_tick_ms, nullptr);
+    }
+
+    // The bottom bar belongs to the pointer: it is there while the pointer is
+    // on it or at the picture's bottom edge and goes away as soon as the
+    // pointer moves on (no idle wait, no background left behind).
+    void video_overlay::state::pointer_left()
+    {
+        if (place == overlay_place::player || !shown || pressed != element::none)
+        {
+            return;
+        }
+        HWND const capture = GetCapture();
+        if (capture != nullptr && capture != window)
+        {
+            return; // the window is being dragged by its bar: the bar stays with it
+        }
+        pointer_inside = false;
+        if (hovered != element::none)
+        {
+            hovered = element::none;
+            draw();
+            present();
+        }
+        KillTimer(window, idle_timer_id);
+        begin_fade_out();
     }
 
     void video_overlay::state::hide_now()
@@ -1011,7 +1051,14 @@ namespace uxplay
                 draw();
                 present();
             }
-            SetTimer(window, idle_timer_id, place == overlay_place::player ? idle_hide_ms : hover_hide_ms, nullptr);
+            if (place == overlay_place::player)
+            {
+                SetTimer(window, idle_timer_id, idle_hide_ms, nullptr);
+            }
+            else
+            {
+                pointer_left(); // the bottom bar is gone as soon as the pointer leaves it
+            }
             return 0;
         case WM_LBUTTONDOWN:
             if (place != overlay_place::player && hit(lparam) == element::none)
@@ -1346,6 +1393,11 @@ namespace uxplay
     void video_overlay::activity()
     {
         impl->show();
+    }
+
+    void video_overlay::pointer_left()
+    {
+        impl->pointer_left();
     }
 
     void video_overlay::owner_changed()

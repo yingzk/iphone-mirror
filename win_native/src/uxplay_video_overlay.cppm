@@ -18,16 +18,16 @@ import uxplay_status;
 export namespace uxplay
 {
     // Height of the window's only bar (below the picture), in 96-DPI pixels.
-    // The windowed picture sits at the top of the client area with the bar's
-    // height left free beneath it.  The bar has no background of its own: it
-    // fades in when the pointer comes over it and out when it leaves.
+    // The window is the picture alone; the bar hangs just below it and has no
+    // background of its own: it fades in when the pointer comes near the
+    // picture's bottom edge and is gone as soon as the pointer leaves it.
     inline constexpr int chrome_bar_height_dip = 32;
 
     // Which bar an overlay draws
     enum class overlay_place
     {
         player, // the fading bar over the picture (full screen)
-        nav_bar // below the picture: MirrorDock, Home, App Switcher, Settings, Close
+        nav_bar // below the picture: MirrorDock and Home
     };
 
     enum class overlay_command
@@ -81,6 +81,11 @@ export namespace uxplay
         // the pointer moved over the video (player bar) or over the bottom
         // edge of the window (bottom bar): show the bar, restart the idle timer
         void activity();
+
+        // the pointer left the bottom bar for the picture (or the window): the
+        // bottom bar fades out at once - it is there only while the pointer is
+        // on it or at the picture's bottom edge
+        void pointer_left();
 
         // the owner moved, resized, changed DPI, was shown or hidden: follow it
         void owner_changed();
