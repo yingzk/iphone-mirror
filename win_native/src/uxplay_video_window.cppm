@@ -97,7 +97,8 @@ export namespace uxplay
         std::function<void(int client_width, int client_height, int bottom_inset)> on_client_resized;
         // the picture on screen during a swipe up from the bottom: drawn
         // `scale` times its size (1 = full) and lifted `lift` times its height
-        std::function<void(double scale, double lift)> on_picture_transition;
+        // (gliding there with the time constant smoothing_ms, 0: at once)
+        std::function<void(double scale, double lift, double smoothing_ms)> on_picture_transition;
         std::function<void()> on_close_requested;
         std::function<void()> on_usb_device_change;
         std::function<void(bool fullscreen)> on_fullscreen_changed;

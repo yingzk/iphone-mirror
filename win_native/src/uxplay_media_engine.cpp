@@ -2090,11 +2090,11 @@ namespace uxplay
                 engine->presenter->resize(width, height, bottom_inset);
             }
         };
-        window_events.on_picture_transition = [engine](double scale, double lift)
+        window_events.on_picture_transition = [engine](double scale, double lift, double smoothing_ms)
         {
             if (engine->presenter)
             {
-                engine->presenter->set_picture_transition(scale, lift);
+                engine->presenter->set_picture_transition(scale, lift, smoothing_ms);
             }
         };
         window_events.on_close_requested = [engine]
