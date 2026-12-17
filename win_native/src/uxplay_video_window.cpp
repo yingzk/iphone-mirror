@@ -154,6 +154,31 @@ namespace uxplay
         using settings::store_number;
         using settings::stored_number;
 
+        // The corners of the window are the phone's: an iPhone 16 Pro Max
+        // screen is 440 pt wide with a corner radius of 62 pt, so the radius
+        // is that share of the window's shorter side whatever size (and way
+        // up) the window has.  The value is a measurement from the community,
+        // not one Apple publishes.
+        constexpr double phone_corner_ratio = 62.0 / 440.0;
+
+        // Shapes a window (its client area is the whole window) with the
+        // phone's corners; an empty size takes the shape away again.
+        void shape_like_phone(HWND target, LONG width, LONG height)
+        {
+            if (width <= 0 || height <= 0)
+            {
+                SetWindowRgn(target, nullptr, TRUE);
+                return;
+            }
+            LONG const radius = static_cast<LONG>(std::lround(std::min(width, height) * phone_corner_ratio));
+            // the right and bottom edges of a rounded region are exclusive, so one more
+            HRGN const region = CreateRoundRectRgn(0, 0, width + 1, height + 1, radius * 2, radius * 2);
+            if (region != nullptr && SetWindowRgn(target, region, TRUE) == 0)
+            {
+                DeleteObject(region); // the window owns it only when this succeeded
+            }
+        }
+
         // Dark caption and border, like a media player (Windows 10 20H1+ /
         // Windows 11); older systems keep the default frame.  The window is
         // shaped like the phone: no title bar, rounded corners and a shadow
@@ -172,9 +197,10 @@ namespace uxplay
             constexpr DWORD caption_color = 35; // DWMWA_CAPTION_COLOR (Windows 11)
             DwmSetWindowAttribute(window, caption_color, &black, sizeof(black));
             DwmSetWindowAttribute(window, border_color, &black, sizeof(black));
-            DWORD const round_corners = 2; // DWMWCP_ROUND
+            // the corners are the phone's (shape_like_phone), not the system's fixed ones
+            DWORD const square_corners = 1; // DWMWCP_DONOTROUND
             constexpr DWORD window_corner_preference = 33; // DWMWA_WINDOW_CORNER_PREFERENCE
-            DwmSetWindowAttribute(window, window_corner_preference, &round_corners, sizeof(round_corners));
+            DwmSetWindowAttribute(window, window_corner_preference, &square_corners, sizeof(square_corners));
             MARGINS shadow{0, 0, 0, 1}; // a popup gets a shadow from DWM this way
             DwmExtendFrameIntoClientArea(window, &shadow);
         }
@@ -386,6 +412,7 @@ namespace uxplay
         // a translucent dark window over the picture while the phone is
         // controlled and another window has the keys (UI thread only)
         HWND dim_window = nullptr;
+        SIZE shaped{0, 0}; // the size the window's rounded shape was made for; empty: none
         bool window_active = true;
         POINT last_pointer{LONG_MIN, LONG_MIN};
         bool fullscreen_wanted = false; // "-fs", then whatever the user last chose
@@ -579,6 +606,19 @@ namespace uxplay
     // nothing black is left behind when the bar is not shown.
     void video_window::state::report_client_size()
     {
+        // the phone's rounded corners, in a window (not full screen, not maximized)
+        if (IsIconic(window) == FALSE)
+        {
+            RECT area{};
+            GetClientRect(window, &area);
+            SIZE const wanted = !is_fullscreen.load() && IsZoomed(window) == FALSE ? SIZE{area.right, area.bottom}
+                                                                                   : SIZE{0, 0};
+            if (wanted.cx != shaped.cx || wanted.cy != shaped.cy)
+            {
+                shape_like_phone(window, wanted.cx, wanted.cy);
+                shaped = wanted;
+            }
+        }
         if (detached || !callbacks.on_client_resized || IsIconic(window) != FALSE)
         {
             return;
@@ -870,6 +910,10 @@ namespace uxplay
         {
             return; // already there: a move of the window that changed nothing visible
         }
+        // the same corners as the window under it, so the darkening does not
+        // paint square corners outside them
+        bool const rounded = !is_fullscreen.load() && IsZoomed(window) == FALSE;
+        shape_like_phone(dim_window, rounded ? client.right : 0, rounded ? client.bottom : 0);
         SetWindowPos(dim_window, nullptr, origin.x, origin.y, client.right, client.bottom,
                      SWP_NOACTIVATE | SWP_NOZORDER | SWP_SHOWWINDOW);
     }
@@ -2804,12 +2848,11 @@ namespace uxplay
             if (shared->dim_window != nullptr)
             {
                 SetLayeredWindowAttributes(shared->dim_window, 0, 44, LWA_ALPHA);
-                // the same rounded corners as the window under it, so the
-                // darkening does not paint square corners outside them
-                DWORD const round_corners = 2; // DWMWCP_ROUND
+                // its corners are shaped in update_dim, like the window's
+                DWORD const square_corners = 1; // DWMWCP_DONOTROUND
                 constexpr DWORD window_corner_preference = 33; // DWMWA_WINDOW_CORNER_PREFERENCE
-                DwmSetWindowAttribute(shared->dim_window, window_corner_preference, &round_corners,
-                                      sizeof(round_corners));
+                DwmSetWindowAttribute(shared->dim_window, window_corner_preference, &square_corners,
+                                      sizeof(square_corners));
             }
             // file drags onto the picture (IDropTarget)
             if (SUCCEEDED(OleInitialize(nullptr)))

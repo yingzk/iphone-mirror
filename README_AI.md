@@ -1649,3 +1649,15 @@ when the finger goes down. The edge numbers 0 left / 1 top / 2 right / 3 bottom
 are an inference from CGRectEdge order (only 3 was confirmed on a phone); if a
 sideways swipe still does nothing, the log line "finger on the bottom edge
 (digitizer, edge N, phone held ...)" shows which edge was sent.
+
+1.13.42 (not verified with a phone): the window has the phone's rounded corners.
+The radius is 62 / 440 of the window's shorter side (an iPhone 16 Pro Max
+screen is 440 pt wide with a 62 pt corner radius; the 62 is a community
+measurement, not an Apple figure), so it keeps the phone's proportion at any
+size and either way up. `shape_like_phone` (uxplay_video_window.cpp) makes a
+window region (`CreateRoundRectRgn` + `SetWindowRgn`) from `report_client_size`,
+which every size change, full screen and restore goes through; the region is
+removed in full screen and when maximized. The dim layer gets the same shape in
+`update_dim`. DWM's own rounding is switched off (`DWMWCP_DONOTROUND`): it has
+one fixed radius. Costs of a window region: the edge is not anti-aliased and
+DWM draws no shadow outside it.
