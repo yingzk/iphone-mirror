@@ -56,8 +56,8 @@ namespace uxplay
         constexpr float compact_button_size = 26.0F;
         constexpr float compact_text_padding = 8.0F;
         constexpr float compact_side_margin = 12.0F;
-        // the product name at the left end of the bottom bar
-        constexpr std::wstring_view product_name = L"MirrorDock";
+        // the name at the left end of the bottom bar (owner's choice, 2026-12-17)
+        constexpr std::wstring_view product_name = L"iPhoneMirror";
         constexpr float chip_padding = 12.0F;
         constexpr float chip_icon_width = 18.0F;
         constexpr float corner_radius = 8.0F;
