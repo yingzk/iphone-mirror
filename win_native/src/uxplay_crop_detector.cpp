@@ -96,6 +96,15 @@ namespace uxplay
                    near(first.bottom, second.bottom);
         }
 
+        // Nothing came into the bars being watched: every edge of `now` is as
+        // wide as the watched one (within the jitter) or wider.  A dark shot
+        // widens the bars it seems to have; content in a bar narrows them.
+        [[nodiscard]] constexpr bool still_black(content_margins const &watched, content_margins const &now)
+        {
+            return now.left >= watched.left - edge_jitter_pixels && now.top >= watched.top - edge_jitter_pixels &&
+                   now.right >= watched.right - edge_jitter_pixels && now.bottom >= watched.bottom - edge_jitter_pixels;
+        }
+
         // Mean brightness of an 8 x 8 grid of cells inside the content, packed
         // one byte per cell.  Comparing two of them tells moving content from
         // a still picture.
@@ -447,6 +456,14 @@ namespace uxplay
         }
 
         content_margins const bars = letterbox_margins(measured, picture_width, picture_height);
+        bool const watching = pending && time_ns - pending->last_seen_ns <= longest_gap_ns;
+        if (watching && !has_bars(bars) && still_black(pending->margins, measured))
+        {
+            // A dark shot (or one side darker than the other) made the bars of
+            // this picture look uneven, but nothing came into the bars being
+            // watched: the observation goes on.
+            return std::nullopt;
+        }
         if (!has_bars(bars) || same_edges(bars, applied, edge_jitter_pixels))
         {
             // nothing to cut, or exactly what is cut already
@@ -455,16 +472,16 @@ namespace uxplay
         }
 
         // other bars than the ones in force: watch them
-        content_cells const cells = measure_cells(picture, bars);
-        if (pending && time_ns - pending->last_seen_ns <= longest_gap_ns &&
-            same_edges(pending->margins, bars, edge_jitter_pixels))
+        if (watching && still_black(pending->margins, bars))
         {
-            // the same bars again: keep the smallest of each (the most
-            // content), and note whether the content inside moved
+            // the same bars again (a dark shot only makes them look wider):
+            // keep the smallest of each (the most content), and note whether
+            // the content inside moved
             pending->margins.left = std::min(pending->margins.left, bars.left);
             pending->margins.top = std::min(pending->margins.top, bars.top);
             pending->margins.right = std::min(pending->margins.right, bars.right);
             pending->margins.bottom = std::min(pending->margins.bottom, bars.bottom);
+            content_cells const cells = measure_cells(picture, pending->margins);
             if (content_changed(pending->cells, cells))
             {
                 ++pending->content_changes;
@@ -474,7 +491,7 @@ namespace uxplay
         }
         else
         {
-            pending = candidate{bars, time_ns, time_ns, cells, 0};
+            pending = candidate{bars, time_ns, time_ns, measure_cells(picture, bars), 0};
         }
 
         std::int64_t const stability = has_bars(applied) ? tighter_crop_stability_ns : first_crop_stability_ns;

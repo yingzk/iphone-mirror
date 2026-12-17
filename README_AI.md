@@ -1621,3 +1621,18 @@ shows the landscape stream (3840x1766) filling its frame and the automatic
 crop enabled for 10 s in landscape without a decision, which points at the
 phone's own landscape content (or a maximized/fullscreen window) for the black
 sides reported in landscape; not yet confirmed by a screenshot.
+
+1.13.40 (not verified with a phone): the black sides in landscape are the
+phone's own letterbox (a 16:9 video inside the 2.17:1 landscape stream: bars
+of 9 % each side, measured 173 / 174 of 1901 px on the owner's screenshot, so
+one picture passes the symmetry test). The automatic crop (`crop_mode` 1,
+off by default; the owner's registry had 0) never fired because
+`crop_detector::examine` restarted its 1.5 s observation whenever the measured
+edges moved by more than 4 px, which a moving, dark-edged video does all the
+time (dark shots look like wider bars; one dark side makes the pair uneven).
+Now an observation goes on while nothing comes into the bars being watched
+(`still_black`: every edge at least as wide as the watched one, within the
+jitter), keeps the smallest edges (the most content) and counts content
+changes on the cells inside them; content that enters a bar still restarts
+it. No test covers the detector: it needs a run with a phone playing a
+16:9 video sideways with the crop on automatic.
