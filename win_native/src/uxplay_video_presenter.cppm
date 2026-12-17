@@ -121,6 +121,13 @@ export namespace uxplay
         // letterboxed into the rest, which starts at the top.
         void resize(int client_width, int client_height, int bottom_inset = 0);
 
+        // A transition of the picture on screen (the swipe up from the
+        // bottom): it is drawn `scale` times its fitted size (0.1 .. 1) and
+        // moved up `lift` times its drawn height (0 .. 0.5), the rest of the
+        // area black.  Only the picture on screen; a screenshot keeps the
+        // full, unmoved picture.  Any thread.
+        void set_picture_transition(double scale, double lift);
+
         // Queues a decoded picture to be shown at present_time_ns (local clock).
         void submit(media_source source, std::unique_ptr<decoded_frame> frame, std::int64_t present_time_ns);
 

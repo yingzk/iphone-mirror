@@ -2090,6 +2090,13 @@ namespace uxplay
                 engine->presenter->resize(width, height, bottom_inset);
             }
         };
+        window_events.on_picture_transition = [engine](double scale, double lift)
+        {
+            if (engine->presenter)
+            {
+                engine->presenter->set_picture_transition(scale, lift);
+            }
+        };
         window_events.on_close_requested = [engine]
         {
             int const shown = engine->displayed_source.load();
