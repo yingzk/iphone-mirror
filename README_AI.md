@@ -758,8 +758,11 @@ the text is dropped and the hint `text_keyboard_hint` is shown once per run
 **Mac "iPhone Mirroring" style controls.** Control starts by itself when the
 phone is on the cable and control is wanted (`remote_control_auto`, default
 1; F8 pauses/resumes). Ctrl+1 Home, Ctrl+2 App Switcher (`app_switcher()`:
-swipe up from the bottom edge by 0.45 of the screen in 220 ms, hold 450 ms,
-release), Ctrl+3 Spotlight (HID Cmd+Space). A precision touchpad scroll
+the phone's own swipe up from the bottom edge, 0.35 of the screen in 300 ms,
+held 600 ms, released; a swipe up from the bottom of the picture asks for the
+same thing, and nothing is animated on the PC side: the phone runs its own
+App Switcher transition and the picture only mirrors it), Ctrl+3 Spotlight
+(HID Cmd+Space). A precision touchpad scroll
 becomes one held finger that follows 1:1 (`drag()`), lifted 80 ms after the
 last movement; a notched wheel still scrolls discretely. Double-click only
 toggles full screen when not controlling.

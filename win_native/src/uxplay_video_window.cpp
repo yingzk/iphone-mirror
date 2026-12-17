@@ -49,14 +49,14 @@ namespace uxplay
         // A press this close to the picture's bottom edge (share of its
         // height, never thinner than a few DIP: a real finger has the whole
         // home indicator to aim at) is a swipe up from the bottom.  No finger
-        // goes to the phone for it: the phone does not take an injected touch
-        // on its bottom edge for its own home gesture (in an app it only drags
-        // the content, on the home screen it does nothing), so the window
-        // opens the App Switcher itself (Home pressed twice) as soon as the
-        // pointer has gone up bottom_swipe_least_travel, while the swipe is
-        // still moving.  A press that hardly moves is a tap where it was; a
-        // first movement sideways or down is an ordinary finger from where the
-        // button went down.  The bottom bar below the picture drags the window.
+        // goes to the phone for it and nothing is drawn here: the phone is
+        // asked for its own swipe up from the bottom edge (the App Switcher's
+        // own gesture and transition run on the phone, the picture only
+        // mirrors them) as soon as the pointer has gone up
+        // bottom_swipe_least_travel, while the swipe is still moving.  A press
+        // that hardly moves is a tap where it was; a first movement sideways
+        // or down is an ordinary finger from where the button went down.  The
+        // bottom bar below the picture drags the window.
         constexpr double bottom_swipe_band = 0.08;
         constexpr int bottom_swipe_band_least_dip = 28;
         constexpr double bottom_swipe_least_travel = 0.04; // share of the picture's height

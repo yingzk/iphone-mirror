@@ -1343,16 +1343,10 @@ namespace uxplay
         case command::kind::edge_back:
             return send_back();
         case command::kind::app_switcher:
-            // Home pressed twice opens the App Switcher on every iPhone; the
-            // swipe up and hold from the bottom is the way when the phone
-            // offers no service for its buttons
-            if (std::ranges::none_of(down, [](auto const &finger) { return finger.has_value(); }) &&
-                press_button(phone_button::home, 2))
-            {
-                log::info("remote control: App Switcher (Home pressed twice)");
-                return {};
-            }
-            log::info("remote control: App Switcher by a swipe from the bottom edge (Home was not pressed twice)");
+            // the phone's own gesture: a finger from just inside the bottom
+            // edge goes up and rests, so the phone runs its own App Switcher
+            // transition (the same as a finger on the phone's home indicator)
+            log::info("remote control: App Switcher by the phone's own swipe from the bottom edge");
             return send_app_switcher();
         case command::kind::drag:
             return send_drag(next);
