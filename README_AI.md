@@ -610,7 +610,7 @@ depends on the engine):
 | `uxplay_cryptex` | cryptexd: what is installed, the chip's identity, a nonce, installing a cryptex |
 | `uxplay_http_client` | one HTTP request through WinHTTP; optionally with one root certificate as the only trusted one |
 | `uxplay_developer_image` | the Developer Disk Image: fetch, verify, cache, Apple's signature, installation |
-| `uxplay_remote_control` | the session: a worker thread that connects, serves and ends; since 1.13 also `app_switcher()`, a held-finger `drag()` for precision touchpads and `tap()` |
+| `uxplay_remote_control` | the session: a worker thread that connects, serves and ends; since 1.13 also `app_switcher()`, `edge_touch()` (a live finger on the bottom edge, an `IndigoDigitizerEvent`), a held-finger `drag()` for precision touchpads and `tap()` |
 | `uxplay_house_arrest` | (1.13) `com.apple.mobile.house_arrest` (`VendDocuments`) and the AFC protocol inside it: directories, write, read, remove, list |
 | `uxplay_app_service` | (1.13) whether an app is installed (`com.apple.mobile.installation_proxy`) and starting it (`com.apple.coredevice.appservice` in the tunnel) |
 | `uxplay_text_channel` | (1.13) text to the MirrorDock keyboard extension on the phone: usbmux TCP connection to port 47321, length-prefixed frames |
@@ -643,7 +643,18 @@ input services are missing: install the Developer Disk Image (state
   with the first key report (`createService`, the way Universal Control lends
   a Mac's keyboard), then 39-byte reports with one bit per HID usage.
   Buttons: `IndigoButtonEvent` on `com.apple.coredevice.hid.indigo` (a
-  connection per press). Wheel scrolling and the flicks are a fifth finger of
+  connection per press). Edge gestures: the same `com.apple.coredevice.hid.indigo`
+  service takes `IndigoDigitizerEvent` messages (`com.apple.coredevice.feature.remote.hid.digitizer`):
+  `pointOne {x, y}` as doubles (fractions 0..1 of the screen), `eventType`
+  (0 start, 1 position, 2 end), `edge` (0 none, 1 top, 2 left, 3 bottom,
+  4 right), `target` (0 main screen). A touch that names an edge is a system
+  edge gesture to iOS: only this path makes the bottom-edge swipe run the
+  phone's own Home / App Switcher transition; the raw touchscreen report
+  (surface 257) has no edge attribute, so iOS treats such a touch as an
+  ordinary touch inside the app. `edge_touch()` is a live finger on the
+  bottom edge (the swipe up from the bottom of the picture), `app_switcher()`
+  a timed swipe up from it held a moment; both fall back to the touchscreen
+  report when the phone offers no indigo service. Wheel scrolling and the flicks are a fifth finger of
   the program's own whose position follows the clock, not the number of
   reports. The engine speaks in 0..65535 across the picture as mirrored;
   `to_panel` turns that by the interface orientation SpringBoard reports
@@ -758,10 +769,13 @@ the text is dropped and the hint `text_keyboard_hint` is shown once per run
 **Mac "iPhone Mirroring" style controls.** Control starts by itself when the
 phone is on the cable and control is wanted (`remote_control_auto`, default
 1; F8 pauses/resumes). Ctrl+1 Home, Ctrl+2 App Switcher (`app_switcher()`:
-the phone's own swipe up from the bottom edge, 0.35 of the screen in 300 ms,
-held 600 ms, released; a swipe up from the bottom of the picture asks for the
-same thing, and nothing is animated on the PC side: the phone runs its own
-App Switcher transition and the picture only mirrors it), Ctrl+3 Spotlight
+the phone's own bottom-edge gesture as an `IndigoDigitizerEvent` with
+`edge = 3`: up 0.35 of the screen in 300 ms, held 600 ms, released; a swipe
+up from the bottom of the picture is a live finger on the bottom edge
+(`edge_touch()`, the same digitizer event following the pointer 1:1: down on
+the picture's last row, up with the pointer, lifted where the button is let
+go), so the phone itself runs its native Home / App Switcher transition under
+the pointer and the picture only mirrors it), Ctrl+3 Spotlight
 (HID Cmd+Space). A precision touchpad scroll
 becomes one held finger that follows 1:1 (`drag()`), lifted 80 ms after the
 last movement; a notched wheel still scrolls discretely. Double-click only
@@ -1582,3 +1596,8 @@ Ctrl+1/2/3, the top bar, the App Switcher gesture and the latency mode were
 not seen on screen or with a phone. The measurements of connection time,
 `sync delay` and fps before and after (and the feasibility checks of plan
 step 0) remain to be taken with the phone.
+
+The bottom-edge gesture through `IndigoDigitizerEvent` (1.13.37, from
+pymobiledevice3's `hid_service.py`) is likewise unverified on a phone: the
+earlier touchscreen-report swipe (1.13.35, 1.13.36) did not open the App
+Switcher on the user's phone because that report carries no edge attribute.

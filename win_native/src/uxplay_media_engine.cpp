@@ -499,6 +499,7 @@ namespace uxplay
         void control_failed(remote_control_problem problem, std::string_view detail);
         [[nodiscard]] std::optional<touch_point> control_point(double x, double y, bool touching);
         void control_pointer(pointer_action action, double x, double y);
+        void control_edge_pointer(pointer_action action, double x, double y);
         void control_wheel(double x, double y, double horizontal, double vertical, bool fine);
         void control_swipe(swipe_action action, double x, double y);
         void control_app_switcher();
@@ -922,6 +923,22 @@ namespace uxplay
         if (control)
         {
             control->touch(std::span<touch_point const>{&*point, 1});
+        }
+    }
+
+    // The finger on the phone's bottom edge (the swipe up from the bottom):
+    // sent as the phone's own edge gesture, so it runs its native transition.
+    void media_engine::state::control_edge_pointer(pointer_action action, double x, double y)
+    {
+        std::optional<touch_point> const point = control_point(x, y, action != pointer_action::release);
+        if (!point)
+        {
+            return;
+        }
+        std::scoped_lock lock{control_mutex};
+        if (control)
+        {
+            control->edge_touch(point->x, point->y, point->touching);
         }
     }
 
@@ -2150,6 +2167,10 @@ namespace uxplay
         window_events.on_pointer = [engine](pointer_action action, double x, double y)
         {
             engine->control_pointer(action, x, y);
+        };
+        window_events.on_edge_pointer = [engine](pointer_action action, double x, double y)
+        {
+            engine->control_edge_pointer(action, x, y);
         };
         window_events.on_wheel = [engine](double x, double y, double horizontal, double vertical, bool fine)
         {

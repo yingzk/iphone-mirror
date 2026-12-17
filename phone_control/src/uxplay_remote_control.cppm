@@ -110,6 +110,13 @@ export namespace uxplay
         // Every finger that is down or lifts now.  Of a run of moves of the
         // same fingers only the newest is delivered when the phone falls behind.
         void touch(std::span<touch_point const> points);
+        // A live finger on the phone's bottom edge, sent as an IndigoDigitizerEvent
+        // with the bottom edge: iOS takes such a touch for its own edge gesture
+        // and runs its native transition under it (Home when lifted, the App
+        // Switcher when held).  (x, y) in the units of touch_point; the finger
+        // follows the pointer while touching is true and lifts when false.
+        // A phone without the digitizer service gets a plain touch instead.
+        void edge_touch(std::uint16_t x, std::uint16_t y, bool touching);
         // Scrolls what is under (x, y) by (delta_x, delta_y), all in the units
         // of touch_point: a finger of its own drags that far and rests before
         // it lifts (the content follows it and stops there).
@@ -121,8 +128,9 @@ export namespace uxplay
         // picture drags right across about half the screen, rests a moment
         // and lifts (the way iOS goes back).
         void back();
-        // The App Switcher: a finger from the bottom edge of the picture goes
-        // up a little less than half the screen, stays there a moment (the
+        // The App Switcher: the phone's own bottom edge gesture (an
+        // IndigoDigitizerEvent with the bottom edge): a finger goes up from the
+        // bottom edge about a third of the screen, stays there a moment (the
         // phone shows its recent apps) and lifts.
         void app_switcher();
         // A finger that stays down while further drags keep coming and lifts

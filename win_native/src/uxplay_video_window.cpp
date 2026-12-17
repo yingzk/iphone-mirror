@@ -53,11 +53,12 @@ namespace uxplay
         // on the picture's last row of pixels (the phone's bottom edge, as a
         // press on the first row is its top edge), and follows the pointer
         // 1:1 from there, with the hold timer saying where it rests.  Nothing
-        // jumps and nothing is drawn here: the phone reads the finger itself
-        // and runs its own transition (up and let go: Home; up and held: the
-        // App Switcher; along the edge: the previous app).  A press that
-        // hardly moves is a tap where it was pressed.  The bottom bar below
-        // the picture drags the window.
+        // jumps and nothing is drawn here: the finger is sent as the phone's
+        // own bottom-edge gesture (on_edge_pointer: an IndigoDigitizerEvent
+        // that names the edge), so iOS runs its own transition under it (up
+        // and let go: Home; up and held: the App Switcher; along the edge:
+        // the previous app).  A press that hardly moves is a tap where it was
+        // pressed.  The bottom bar below the picture drags the window.
         constexpr double bottom_swipe_band = 0.08;
         constexpr int bottom_swipe_band_least_dip = 28;
         constexpr int bottom_swipe_still_dip = 5; // smaller movements are a pointer held still
@@ -678,7 +679,8 @@ namespace uxplay
     // A press on the picture's bottom band: a swipe up from the bottom (see
     // bottom_swipe_band).  A finger goes down at once on the phone's bottom
     // edge below the pointer, as a press on the top row is a finger on its
-    // top edge.
+    // top edge.  It is the phone's edge gesture (on_edge_pointer), not an
+    // ordinary touch.
     void video_window::state::begin_bottom_swipe(POINT client)
     {
         if (!controlling() || pointer_pressed || swiping)
@@ -701,9 +703,9 @@ namespace uxplay
         pointer_moved_at = std::chrono::steady_clock::now();
         SetCapture(window);
         SetTimer(window, pointer_hold_timer_id, pointer_hold_interval_ms, nullptr);
-        if (!detached && callbacks.on_pointer)
+        if (!detached && callbacks.on_edge_pointer)
         {
-            callbacks.on_pointer(pointer_action::press, pointer_position.first, pointer_position.second);
+            callbacks.on_edge_pointer(pointer_action::press, pointer_position.first, pointer_position.second);
         }
     }
 
@@ -744,9 +746,9 @@ namespace uxplay
         {
             pointer_position = position;
             pointer_moved_at = std::chrono::steady_clock::now();
-            if (!detached && callbacks.on_pointer)
+            if (!detached && callbacks.on_edge_pointer)
             {
-                callbacks.on_pointer(pointer_action::move, pointer_position.first, pointer_position.second);
+                callbacks.on_edge_pointer(pointer_action::move, pointer_position.first, pointer_position.second);
             }
         }
     }
@@ -763,9 +765,9 @@ namespace uxplay
         if (std::exchange(pointer_pressed, false))
         {
             KillTimer(window, pointer_hold_timer_id);
-            if (!detached && callbacks.on_pointer)
+            if (!detached && callbacks.on_edge_pointer)
             {
-                callbacks.on_pointer(pointer_action::release, pointer_position.first, pointer_position.second);
+                callbacks.on_edge_pointer(pointer_action::release, pointer_position.first, pointer_position.second);
             }
         }
         if (GetCapture() == window)
@@ -2584,11 +2586,12 @@ namespace uxplay
                 // the finger still rests where the pointer is; not right after
                 // a move, which has just said where it is (a second report of
                 // the same position makes the phone see the finger stop)
-                if (pointer_pressed && !detached && callbacks.on_pointer &&
+                auto const &hold = swiping ? callbacks.on_edge_pointer : callbacks.on_pointer;
+                if (pointer_pressed && !detached && hold &&
                     std::chrono::steady_clock::now() - pointer_moved_at >=
                         std::chrono::milliseconds{pointer_hold_interval_ms})
                 {
-                    callbacks.on_pointer(pointer_action::move, pointer_position.first, pointer_position.second);
+                    hold(pointer_action::move, pointer_position.first, pointer_position.second);
                 }
                 else if (!pointer_pressed)
                 {

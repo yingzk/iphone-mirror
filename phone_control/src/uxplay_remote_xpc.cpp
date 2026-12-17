@@ -541,6 +541,14 @@ namespace uxplay
         return made;
     }
 
+    xpc_value xpc_value::of_real(double value)
+    {
+        xpc_value made;
+        made.type = kind::real;
+        made.real = value;
+        return made;
+    }
+
     xpc_value xpc_value::of_text(std::string_view value)
     {
         xpc_value made;

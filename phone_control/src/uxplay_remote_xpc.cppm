@@ -47,6 +47,7 @@ export namespace uxplay
         [[nodiscard]] static xpc_value of_flag(bool value);
         [[nodiscard]] static xpc_value of_signed(std::int64_t value);
         [[nodiscard]] static xpc_value of_unsigned(std::uint64_t value);
+        [[nodiscard]] static xpc_value of_real(double value);
         [[nodiscard]] static xpc_value of_text(std::string_view value);
         [[nodiscard]] static xpc_value of_data(std::span<std::uint8_t const> value);
         [[nodiscard]] static xpc_value of_uuid(std::span<std::uint8_t const, 16> value);

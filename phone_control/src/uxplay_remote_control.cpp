@@ -26,6 +26,15 @@ namespace uxplay
         constexpr std::string_view input_feature = "com.apple.coredevice.feature.remote.universalhidservice";
         constexpr std::string_view button_service_name = "com.apple.coredevice.hid.indigo";
         constexpr std::string_view button_feature = "com.apple.coredevice.feature.remote.hid.button";
+        // the same indigo service also takes touches as digitizer events; a
+        // touch that names an edge is a system edge gesture to iOS (swiping
+        // up from the bottom edge goes Home or opens the App Switcher)
+        constexpr std::string_view digitizer_feature = "com.apple.coredevice.feature.remote.hid.digitizer";
+        constexpr std::uint64_t digitizer_event_start = 0;
+        constexpr std::uint64_t digitizer_event_position = 1;
+        constexpr std::uint64_t digitizer_event_end = 2;
+        constexpr std::uint64_t digitizer_edge_bottom = 3;
+        constexpr std::uint64_t digitizer_target_main_screen = 0;
         constexpr std::string_view orientation_service_name = "com.apple.springboardservices";
         constexpr std::string_view developer_mode_service_name = "com.apple.amfi.lockdown";
         constexpr std::string_view developer_mode_domain = "com.apple.security.mac.amfi";
@@ -226,6 +235,7 @@ namespace uxplay
             enum class kind
             {
                 touch,
+                edge_touch,
                 scroll,
                 swipe,
                 edge_back,
@@ -242,8 +252,9 @@ namespace uxplay
             std::array<touch_point, user_fingers> points{}; // touch
             std::size_t point_count = 0;
             unsigned moved_fingers = 0; // touch: a bit per identity when the report only moves fingers
-            std::uint16_t x = 0;        // scroll, swipe
+            std::uint16_t x = 0;        // edge_touch, scroll, swipe
             std::uint16_t y = 0;
+            bool touching = false; // edge_touch
             int delta_x = 0;
             int delta_y = 0;
             std::vector<std::uint8_t> usages; // keys
@@ -464,6 +475,26 @@ namespace uxplay
             return message;
         }
 
+        // An IndigoDigitizerEvent on the phone's bottom edge.  (x, y) are
+        // fractions of the screen; with the edge set, iOS takes the touch for
+        // its own edge gesture instead of an ordinary touch in the app.
+        [[nodiscard]] xpc_value digitizer_event(double x, double y, std::uint64_t event_type)
+        {
+            xpc_value point = xpc_value::of_dictionary();
+            point.set("x", xpc_value::of_real(x));
+            point.set("y", xpc_value::of_real(y));
+            xpc_value payload = xpc_value::of_dictionary();
+            payload.set("pointOne", std::move(point));
+            payload.set("eventType", xpc_value::of_unsigned(event_type));
+            payload.set("edge", xpc_value::of_unsigned(digitizer_edge_bottom));
+            payload.set("target", xpc_value::of_unsigned(digitizer_target_main_screen));
+            xpc_value message = xpc_value::of_dictionary();
+            message.set("messageType", xpc_value::of_text("IndigoDigitizerEvent"));
+            message.set("payload", std::move(payload));
+            message.set("featureIdentifier", xpc_value::of_text(digitizer_feature));
+            return message;
+        }
+
         // a text the phone's lockdown knows about itself (general domain); empty when it does not say
         [[nodiscard]] std::string general_value(lockdown_session &session, std::string_view key)
         {
@@ -535,6 +566,16 @@ namespace uxplay
         // it acts on it (one press then did nothing; a double press, whose
         // connection stayed open a moment longer, did).
         std::unique_ptr<remote_xpc_connection> buttons;
+        // the indigo service as the digitizer: edge gestures and the live
+        // finger on the bottom edge (opened when first needed)
+        std::unique_ptr<remote_xpc_connection> digitizer;
+        bool digitizer_missing = false; // said once in the log
+        // the live finger on the bottom edge: down, where (picture units), and
+        // whether it went to the touch screen instead (no digitizer offered)
+        bool edge_down = false;
+        bool edge_on_screen = false;
+        std::uint16_t edge_x = 0;
+        std::uint16_t edge_y = 0;
         std::unique_ptr<byte_stream> orientation_service; // opened with the first question
         std::string phone_words;                          // "iPhone17,2 with iOS 27.2.1"
         bool stream_running = false;
@@ -573,6 +614,12 @@ namespace uxplay
                 queue.back().type == command::kind::touch && queue.back().moved_fingers == next.moved_fingers)
             {
                 queue.back() = std::move(next); // only the newest position of a move matters
+                return;
+            }
+            if (next.type == command::kind::edge_touch && next.touching && !queue.empty() &&
+                queue.back().type == command::kind::edge_touch && queue.back().touching)
+            {
+                queue.back() = std::move(next); // the finger on the edge moved: only its newest place matters
                 return;
             }
             if (queue.size() >= longest_queue)
@@ -620,6 +667,9 @@ namespace uxplay
         [[nodiscard]] status open_orientation_service();
         [[nodiscard]] bool ask_orientation();
         [[nodiscard]] status send_touches(std::span<touch_point const> points);
+        remote_xpc_connection *digitizer_connection();
+        [[nodiscard]] status send_edge_touch(command const &next);
+        bool send_edge_switcher();
         [[nodiscard]] status send_gesture(command const &gesture, std::chrono::milliseconds travel,
                                           std::chrono::milliseconds rest);
         [[nodiscard]] status send_app_switcher();
@@ -1016,12 +1066,152 @@ namespace uxplay
         return finger_at(1.0, false);
     }
 
+    // The indigo service as the digitizer.  Empty when the phone does not
+    // offer it (the bottom swipe then stays a plain touch on the touch screen).
+    remote_xpc_connection *remote_control::state::digitizer_connection()
+    {
+        if (digitizer)
+        {
+            return digitizer.get();
+        }
+        if (!directory->offers(button_service_name))
+        {
+            if (!std::exchange(digitizer_missing, true))
+            {
+                log::warning("remote control: the phone offers no service for edge gestures ({})", button_service_name);
+            }
+            return nullptr;
+        }
+        outcome<std::unique_ptr<remote_xpc_connection>> opened = directory->connect(button_service_name);
+        if (!opened)
+        {
+            log::warning("remote control: the digitizer could not be opened ({})", opened.error().describe());
+            return nullptr;
+        }
+        digitizer = std::move(*opened);
+        return digitizer.get();
+    }
+
+    // The live finger on the phone's bottom edge: an IndigoDigitizerEvent
+    // carrying the bottom edge, so that iOS runs its own edge gesture under
+    // the pointer (Home, or the App Switcher when it is held).  A phone
+    // without the digitizer service gets the finger on the touch screen.
+    status remote_control::state::send_edge_touch(command const &next)
+    {
+        if (!edge_down && !next.touching)
+        {
+            return {}; // a lift of a finger that is not down
+        }
+        std::uint64_t const event_type = !edge_down      ? digitizer_event_start
+                                         : next.touching ? digitizer_event_position
+                                                         : digitizer_event_end;
+        if (remote_xpc_connection *const edge = digitizer_connection())
+        {
+            double const x = std::clamp(next.x / static_cast<double>(full_scale), 0.0, 1.0);
+            double const y = std::clamp(next.y / static_cast<double>(full_scale), 0.0, 1.0);
+            if (status const sent = edge->send(digitizer_event(x, y, event_type)); sent)
+            {
+                if (!edge_down)
+                {
+                    log::info("remote control: finger on the bottom edge (digitizer, edge {})", digitizer_edge_bottom);
+                }
+                edge_down = next.touching;
+                edge_on_screen = false;
+                edge_x = next.x;
+                edge_y = next.y;
+                return {};
+            }
+            else
+            {
+                log::warning("remote control: the edge gesture did not reach the phone ({})", sent.error().describe());
+                digitizer.reset(); // opened anew next time
+            }
+        }
+        auto const [x, y] = to_panel(orientation, next.x, next.y);
+        contact const finger{gesture_finger, x, y, next.touching};
+        edge_down = next.touching;
+        edge_on_screen = true;
+        edge_x = next.x;
+        edge_y = next.y;
+        return send_report(*input, touch_screen_service, touch_report(std::span{&finger, 1}));
+    }
+
+    // The App Switcher through the digitizer: the phone's own bottom edge
+    // gesture, up a third of the screen and held, then let go.  false when
+    // the phone does not take digitizer events (the caller falls back).
+    bool remote_control::state::send_edge_switcher()
+    {
+        remote_xpc_connection *const edge = digitizer_connection();
+        if (!edge)
+        {
+            return false;
+        }
+        double const start_y = app_switcher_start;
+        double const end_y = std::clamp(start_y - app_switcher_fraction, 0.0, 1.0);
+        auto const event_at = [&](double share, std::uint64_t event_type) -> status
+        {
+            return edge->send(digitizer_event(0.5, start_y + (end_y - start_y) * share, event_type));
+        };
+        auto const began = std::chrono::steady_clock::now();
+        for (;;)
+        {
+            double const share = std::min(
+                1.0, std::chrono::duration<double>(std::chrono::steady_clock::now() - began) / app_switcher_travel);
+            std::uint64_t const event_type = share <= 0.0 ? digitizer_event_start : digitizer_event_position;
+            if (status const sent = event_at(share, event_type); !sent)
+            {
+                log::warning("remote control: the App Switcher gesture did not reach the phone ({})",
+                             sent.error().describe());
+                digitizer.reset();
+                return false;
+            }
+            if (share >= 1.0)
+            {
+                break;
+            }
+            if (!pause(app_switcher_step))
+            {
+                static_cast<void>(event_at(share, digitizer_event_end));
+                return true; // asked to stop: the finger lifts where it is
+            }
+        }
+        auto const held_began = std::chrono::steady_clock::now();
+        while (std::chrono::steady_clock::now() - held_began < app_switcher_hold)
+        {
+            if (!pause(app_switcher_step))
+            {
+                static_cast<void>(event_at(1.0, digitizer_event_end));
+                return true;
+            }
+            if (status const sent = event_at(1.0, digitizer_event_position); !sent)
+            {
+                log::warning("remote control: the App Switcher gesture did not reach the phone ({})",
+                             sent.error().describe());
+                digitizer.reset();
+                return false;
+            }
+        }
+        if (status const sent = event_at(1.0, digitizer_event_end); !sent)
+        {
+            log::warning("remote control: the App Switcher gesture did not reach the phone ({})", sent.error().describe());
+            digitizer.reset();
+            return false;
+        }
+        return true;
+    }
+
     status remote_control::state::send_app_switcher()
     {
         if (std::ranges::any_of(down, [](auto const &finger) { return finger.has_value(); }))
         {
             return {}; // not while the user holds a finger down
         }
+        if (send_edge_switcher())
+        {
+            return {};
+        }
+        // no digitizer: a plain finger on the touch screen, from just inside
+        // the bottom edge up a third of the screen and held there
         int const held = orientation; // one answer for the whole gesture
         int const start_u = full_scale / 2;
         int const start_v = static_cast<int>(std::lround(app_switcher_start * full_scale));
@@ -1323,6 +1513,23 @@ namespace uxplay
             static_cast<void>(send_report(*input, touch_screen_service, touch_report(std::span{&finger, 1})));
             drag_active = false;
         }
+        if (edge_down)
+        {
+            if (edge_on_screen)
+            {
+                auto const [x, y] = to_panel(orientation, edge_x, edge_y);
+                contact const finger{gesture_finger, x, y, false};
+                static_cast<void>(send_report(*input, touch_screen_service, touch_report(std::span{&finger, 1})));
+            }
+            else if (digitizer)
+            {
+                static_cast<void>(digitizer->send(digitizer_event(edge_x / static_cast<double>(full_scale),
+                                                                  edge_y / static_cast<double>(full_scale),
+                                                                  digitizer_event_end)));
+            }
+            edge_down = false;
+            edge_on_screen = false;
+        }
         if (keyboard_registered)
         {
             static_cast<void>(send_report(*input, keyboard, keyboard_report({})));
@@ -1336,6 +1543,8 @@ namespace uxplay
         {
         case command::kind::touch:
             return send_touches(std::span{next.points}.first(next.point_count));
+        case command::kind::edge_touch:
+            return send_edge_touch(next);
         case command::kind::scroll:
             return send_gesture(next, scroll_travel, scroll_rest);
         case command::kind::swipe:
@@ -1343,9 +1552,9 @@ namespace uxplay
         case command::kind::edge_back:
             return send_back();
         case command::kind::app_switcher:
-            // the phone's own gesture: a finger from just inside the bottom
-            // edge goes up and rests, so the phone runs its own App Switcher
-            // transition (the same as a finger on the phone's home indicator)
+            // the phone's own gesture: a finger on the bottom edge (the
+            // digitizer's edge gesture) goes up and rests, so the phone runs
+            // its own App Switcher transition
             log::info("remote control: App Switcher by the phone's own swipe from the bottom edge");
             return send_app_switcher();
         case command::kind::drag:
@@ -1498,6 +1707,9 @@ namespace uxplay
         input.reset();
         display.reset();
         buttons.reset();
+        digitizer.reset();
+        edge_down = false;
+        edge_on_screen = false;
         directory.reset();
         orientation_service.reset();
         tunnel.reset();
@@ -1664,6 +1876,16 @@ namespace uxplay
     {
         command next;
         next.type = command::kind::app_switcher;
+        impl->push(std::move(next));
+    }
+
+    void remote_control::edge_touch(std::uint16_t x, std::uint16_t y, bool touching)
+    {
+        command next;
+        next.type = command::kind::edge_touch;
+        next.x = x;
+        next.y = y;
+        next.touching = touching;
         impl->push(std::move(next));
     }
 

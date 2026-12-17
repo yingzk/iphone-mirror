@@ -112,6 +112,11 @@ export namespace uxplay
         // Remote control (only while set_remote_control(..., true)).  Positions
         // are fractions of the picture as it is shown now, (0, 0) top left.
         std::function<void(pointer_action action, double x, double y)> on_pointer;
+        // a finger on the phone's bottom edge (the swipe up from the bottom):
+        // the phone takes it as its own system edge gesture and runs its
+        // native transition (Home, or the App Switcher when held); same
+        // positions as on_pointer
+        std::function<void(pointer_action action, double x, double y)> on_edge_pointer;
         // the wheel turned over the picture, in notches: vertical > 0 is away
         // from the user, horizontal > 0 to the right; fine: a precision
         // touchpad (deltas smaller than a notch), which scrolls as a held finger
