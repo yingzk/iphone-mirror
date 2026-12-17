@@ -192,6 +192,9 @@ export namespace uxplay
         // control bar: link of the shown stream ("USB"/"Wi-Fi", empty when
         // idle) and its size; local mute state
         void set_stream_info(std::wstring transport, std::wstring detail);
+        // the AirPlay client's model (ProductType, "iPhone18,1"): decides
+        // whether and how round the window's corners are
+        void set_device_model(std::wstring model);
         void set_muted(bool muted);
         // menu state: the active mode, "start with Windows", whether a log
         // file exists to open

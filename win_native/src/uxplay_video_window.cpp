@@ -68,6 +68,7 @@ namespace uxplay
         constexpr UINT message_detach = WM_APP + 13;
         constexpr UINT message_remote_control = WM_APP + 14;
         constexpr UINT message_notice = WM_APP + 15;
+        constexpr UINT message_device_model = WM_APP + 16;
         // answer to the second-launch message of an instance with our name
         constexpr LRESULT second_launch_answer = 1;
 
@@ -154,30 +155,89 @@ namespace uxplay
         using settings::store_number;
         using settings::stored_number;
 
-        // The corners of the window are the phone's: an iPhone 16 Pro Max
-        // screen is 440 pt wide with a corner radius of 62 pt, so the radius
-        // is that share of the window's shorter side whatever size (and way
-        // up) the window has.  The value is a measurement from the community,
-        // not one Apple publishes.
+        // The corners of the window are the screen's: the AirPlay client's
+        // model (ProductType, "iPhone18,1") says whether the screen has
+        // rounded corners and how round they are.  An iPhone 16 Pro Max
+        // screen is 440 pt wide with a corner radius of 62 pt; an iPad with a
+        // rounded display is about 18 pt on 834 pt.  Both are community
+        // measurements, not ones Apple publishes; the radius is that share of
+        // the window's shorter side whatever size (and way up) the window has.
         constexpr double phone_corner_ratio = 62.0 / 440.0;
+        constexpr double tablet_corner_ratio = 18.0 / 834.0;
 
-        LONG phone_corner_radius(LONG width, LONG height)
+        std::optional<std::pair<int, int>> model_number(std::wstring_view model, std::wstring_view prefix)
         {
-            return static_cast<LONG>(std::lround(std::min(width, height) * phone_corner_ratio));
+            if (!model.starts_with(prefix))
+            {
+                return std::nullopt;
+            }
+            std::wstring_view const rest = model.substr(prefix.size());
+            auto const comma = rest.find(L',');
+            std::wstring_view const major = rest.substr(0, comma);
+            bool const has_minor = comma != std::wstring_view::npos;
+            std::wstring_view const minor = has_minor ? rest.substr(comma + 1) : std::wstring_view{};
+            auto number = [](std::wstring_view text) -> std::optional<int>
+            {
+                if (text.empty() || text.find_first_not_of(L"0123456789") != std::wstring_view::npos)
+                {
+                    return std::nullopt;
+                }
+                int value = 0;
+                for (wchar_t const digit : text)
+                {
+                    value = value * 10 + (digit - L'0');
+                }
+                return value;
+            };
+            std::optional<int> const first = number(major);
+            std::optional<int> const second = has_minor ? number(minor) : std::optional<int>{0};
+            if (!first || !second)
+            {
+                return std::nullopt;
+            }
+            return std::pair{*first, *second};
+        }
+
+        // 0: the screen has square corners (or the sender is not an iPhone or
+        // an iPad with a rounded display)
+        double device_corner_ratio(std::wstring_view model)
+        {
+            if (auto const iphone = model_number(model, L"iPhone"))
+            {
+                auto const [major, minor] = *iphone;
+                // rounded displays: iPhone X (iPhone10,3 / iPhone10,6) and
+                // every iPhone 11 and later, except the SE models (iPhone12,8
+                // and iPhone14,6) and the iPhone 8 / 8 Plus (square LCD)
+                bool const square = major < 10 || (major == 10 && minor != 3 && minor != 6) ||
+                                    (major == 12 && minor == 8) || (major == 14 && minor == 6);
+                return square ? 0.0 : phone_corner_ratio;
+            }
+            if (auto const ipad = model_number(model, L"iPad"))
+            {
+                int const major = ipad->first;
+                // rounded displays: the iPad Pro from 2018 (iPad8,x) and the
+                // iPad Air 4, iPad 10 and later (iPad13,x onwards); the older
+                // iPads (iPad11,x and earlier) have square LCD corners
+                return (major == 8 || major >= 13) ? tablet_corner_ratio : 0.0;
+            }
+            // no model (an old sender): the phone's corners, as before; any
+            // other device (Mac, Apple TV) has square corners
+            return model.empty() ? phone_corner_ratio : 0.0;
         }
 
         // Shapes a window (its client area is the whole window) with the
-        // phone's corners, cut along the pixel grid; an empty size takes the
-        // shape away again.  Only for the darkening layer: the picture's window
-        // gets its anti-aliased corners from the presenter.
-        void shape_like_phone(HWND target, LONG width, LONG height)
+        // screen's corners, cut along the pixel grid; an empty size or a
+        // square screen takes the shape away again.  Only for the darkening
+        // layer: the picture's window gets its anti-aliased corners from the
+        // presenter.
+        void shape_like_phone(HWND target, LONG width, LONG height, double ratio)
         {
-            if (width <= 0 || height <= 0)
+            if (width <= 0 || height <= 0 || ratio <= 0.0)
             {
                 SetWindowRgn(target, nullptr, TRUE);
                 return;
             }
-            LONG const radius = phone_corner_radius(width, height);
+            LONG const radius = static_cast<LONG>(std::lround(std::min(width, height) * ratio));
             // the right and bottom edges of a rounded region are exclusive, so one more
             HRGN const region = CreateRoundRectRgn(0, 0, width + 1, height + 1, radius * 2, radius * 2);
             if (region != nullptr && SetWindowRgn(target, region, TRUE) == 0)
@@ -414,6 +474,7 @@ namespace uxplay
         std::atomic<bool> control_ready{false};
         std::wstring stream_transport; // guarded by text_mutex
         std::wstring stream_detail;    // guarded by text_mutex
+        std::wstring device_model;     // guarded by text_mutex: AirPlay client model ("iPhone18,1")
         std::unique_ptr<video_overlay> overlay; // UI thread only: the fading bar in full screen
         std::unique_ptr<video_overlay> nav_bar; // UI thread only: the bar below the picture
         IDropTarget *drop = nullptr;            // UI thread only (OLE keeps it until RevokeDragDrop)
@@ -489,6 +550,7 @@ namespace uxplay
 
         [[nodiscard]] RECT picture_rectangle() const;
         void report_client_size();
+        double corner_ratio(); // of the connected device's screen, from its model
         void owner_changed_overlays();
         void begin_framing();
         void end_framing();
@@ -608,6 +670,17 @@ namespace uxplay
         }
     }
 
+    // The screen's corner share of the connected device (0: square corners)
+    double video_window::state::corner_ratio()
+    {
+        std::wstring model;
+        {
+            std::scoped_lock lock{text_mutex};
+            model = device_model;
+        }
+        return device_corner_ratio(model);
+    }
+
     // The presenter learns the client area.  The window is the picture alone:
     // the bottom bar is a strip that hangs just below the window (an overlay
     // window of its own), so there are no rows kept free inside the client and
@@ -620,11 +693,12 @@ namespace uxplay
         }
         RECT client{};
         GetClientRect(window, &client);
-        // the phone's rounded corners, in a window (not full screen, not
+        // the screen's rounded corners, in a window (not full screen, not
         // maximized); the presenter makes them transparent, anti-aliased
         bool const rounded = !is_fullscreen.load() && IsZoomed(window) == FALSE;
-        callbacks.on_client_resized(client.right, client.bottom, 0,
-                                    rounded ? static_cast<int>(phone_corner_radius(client.right, client.bottom)) : 0);
+        int const radius =
+            rounded ? static_cast<int>(std::lround(std::min(client.right, client.bottom) * corner_ratio())) : 0;
+        callbacks.on_client_resized(client.right, client.bottom, 0, radius);
     }
 
     // The part of the client area the picture occupies: the presenter shows
@@ -916,7 +990,8 @@ namespace uxplay
         // the same corners as the window under it, so the darkening does not
         // paint square corners outside them
         bool const rounded = !is_fullscreen.load() && IsZoomed(window) == FALSE;
-        shape_like_phone(dim_window, rounded ? client.right : 0, rounded ? client.bottom : 0);
+        double const ratio = rounded ? corner_ratio() : 0.0;
+        shape_like_phone(dim_window, rounded ? client.right : 0, rounded ? client.bottom : 0, ratio);
         SetWindowPos(dim_window, nullptr, origin.x, origin.y, client.right, client.bottom,
                      SWP_NOACTIVATE | SWP_NOZORDER | SWP_SHOWWINDOW);
     }
@@ -2010,6 +2085,12 @@ namespace uxplay
         case message_overlay_update:
             refresh_overlay();
             return 0;
+        case message_device_model:
+            // the model decides the screen's corner shape: the picture and the
+            // darkening layer take it now
+            report_client_size();
+            update_dim();
+            return 0;
         case message_notice:
             if (overlay)
             {
@@ -3054,6 +3135,19 @@ namespace uxplay
             impl->stream_detail = std::move(detail);
         }
         PostMessageW(impl->window, message_overlay_update, 0, 0);
+    }
+
+    void video_window::set_device_model(std::wstring model)
+    {
+        {
+            std::scoped_lock lock{impl->text_mutex};
+            if (impl->device_model == model)
+            {
+                return;
+            }
+            impl->device_model = std::move(model);
+        }
+        PostMessageW(impl->window, message_device_model, 0, 0);
     }
 
     void video_window::set_muted(bool muted)

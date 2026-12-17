@@ -139,6 +139,9 @@ export namespace uxplay
         // Whether the current AirPlay client is connected over the iPhone USB
         // link (so the window shows "USB" rather than "Wi-Fi").
         void set_airplay_over_usb(bool over_usb);
+        // The AirPlay client's model (ProductType, "iPhone18,1"): the window
+        // shapes its corners after the screen of that model.
+        void set_airplay_client_model(std::string model);
         void notify(std::wstring title, std::wstring text, std::optional<tray_command> on_click = std::nullopt);
 
         // HWND of the video window (owner for system prompts)

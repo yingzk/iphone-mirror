@@ -1696,3 +1696,18 @@ and not moved on every `WM_MOVE` (it comes back under the pointer when the drag
 ends there), like the dim layer, so dragging the window moves only the window.
 Not known without a look at the window: whether the drag lag was the bar, the
 layered dim update or DirectComposition itself.
+
+1.13.45 (not verified with a phone): the window's corner shape depends on the
+connected device's model. The AirPlay client request's `model` (ProductType,
+e.g. `iPhone18,1`) is passed from `report_client_request` (uxplay.cpp) through
+`native_media_airplay_client_model` / `media_engine::set_airplay_client_model`
+to `video_window::set_device_model`; `device_corner_ratio`
+(uxplay_video_window.cpp) gives 62/440 for iPhones with rounded displays (iPhone
+X and every iPhone 11 or later, except the SE models `iPhone12,8` and
+`iPhone14,6` and the iPhone 8 / 8 Plus), 18/834 for iPads with rounded displays
+(`iPad8,x`, `iPad13,x` and later), and 0 (square corners) for square-screen
+phones, older iPads, Macs, Apple TVs and other senders; a missing model keeps
+the phone ratio as before. Both the presenter's anti-aliased mask and the dim
+layer's window region use it; a model change re-reports the client size
+(`message_device_model`) so the shape changes at once. The iPad ratio is an
+approximation (18 pt on 834 pt), not measured.

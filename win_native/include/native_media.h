@@ -154,6 +154,10 @@ void native_media_set_volume(double linear_gain);
  * Returns 1 when the client is on the USB link. */
 int native_media_set_airplay_local_address(const char *local_address);
 
+/* Model of the AirPlay client (the request's "model", e.g. "iPhone18,1"):
+ * the window shapes its corners after that device's screen. */
+void native_media_airplay_client_model(const char *model);
+
 /* Link preference, persisted per user (prefer_usb_link in the settings key):
  * true = AirPlay over the USB cable whenever the iPhone link is up (default),
  * false = Wi-Fi only (the cable can stay plugged in to charge).  Valid from

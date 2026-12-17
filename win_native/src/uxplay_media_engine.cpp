@@ -2603,6 +2603,11 @@ namespace uxplay
         impl->airplay_over_usb.store(over_usb, std::memory_order_relaxed);
     }
 
+    void media_engine::set_airplay_client_model(std::string model)
+    {
+        impl->window->set_device_model(utf8_to_utf16(model));
+    }
+
     void media_engine::notify(std::wstring title, std::wstring text, std::optional<tray_command> on_click)
     {
         impl->window->notify(std::move(title), std::move(text), on_click);

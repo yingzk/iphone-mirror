@@ -1666,6 +1666,14 @@ extern "C" int native_media_set_airplay_local_address(const char *local_address)
     return over_usb ? 1 : 0;
 }
 
+extern "C" void native_media_airplay_client_model(const char *model)
+{
+    if (uxplay::media_engine *const ready = engine(); ready != nullptr)
+    {
+        ready->set_airplay_client_model(model != nullptr ? model : "");
+    }
+}
+
 extern "C" bool native_media_is_usb_link_address(const char *local_address)
 {
     return local_address != nullptr && uxplay::is_usb_link_address(local_address);

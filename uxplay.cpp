@@ -2300,6 +2300,7 @@ extern "C" void conn_reset (void *cls, int reason) {
 
 extern "C" void report_client_request(void *cls, char *deviceid, char * model, char *name, bool * admit) {
     LOGI("connection request from %s (%s) with deviceID = %s\n", name, model, deviceid);
+    native_media_airplay_client_model(model);
     if (restrict_clients) {
         *admit = check_client(deviceid);
         if (*admit == false) {
