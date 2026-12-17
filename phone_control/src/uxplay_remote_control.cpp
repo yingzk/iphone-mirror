@@ -61,6 +61,9 @@ namespace uxplay
         constexpr auto orientation_interval = std::chrono::milliseconds{1000};
         // ... and this much later after it did not say
         constexpr auto orientation_retry = std::chrono::seconds{5};
+        // the question is put off this long while a finger is down or input
+        // waits: it is a round trip and would hold the finger's reports back
+        constexpr auto orientation_defer = std::chrono::milliseconds{100};
         // how much of the screen stream arrived is said in the log this often (debug level)
         constexpr auto stream_watch_interval = std::chrono::seconds{5};
         // the services of a Developer Disk Image that was just installed are
@@ -1449,10 +1452,26 @@ namespace uxplay
             }
             if (std::chrono::steady_clock::now() >= next_question)
             {
-                bool const answered = ask_orientation();
-                next_question = std::chrono::steady_clock::now() +
-                                (answered ? std::chrono::milliseconds{orientation_interval}
-                                          : std::chrono::milliseconds{orientation_retry});
+                // not while a finger is down, a drag is under way or input
+                // waits: the question is a round trip to the phone, and the
+                // finger's reports would stand still meanwhile
+                bool const resting = std::ranges::none_of(down, [](auto const &finger) { return finger.has_value(); });
+                bool quiet = false;
+                {
+                    std::scoped_lock lock{mutex};
+                    quiet = queue.empty();
+                }
+                if (resting && quiet && !drag_active)
+                {
+                    bool const answered = ask_orientation();
+                    next_question = std::chrono::steady_clock::now() +
+                                    (answered ? std::chrono::milliseconds{orientation_interval}
+                                              : std::chrono::milliseconds{orientation_retry});
+                }
+                else
+                {
+                    next_question = std::chrono::steady_clock::now() + orientation_defer;
+                }
             }
             if (std::chrono::steady_clock::now() >= next_stream_look)
             {
