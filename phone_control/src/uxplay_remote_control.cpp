@@ -33,6 +33,11 @@ namespace uxplay
         constexpr std::uint64_t digitizer_event_start = 0;
         constexpr std::uint64_t digitizer_event_position = 1;
         constexpr std::uint64_t digitizer_event_end = 2;
+        // the edges as the digitizer names them (CGRectEdge order), on the
+        // phone's own upright panel
+        constexpr std::uint64_t digitizer_edge_left = 0;
+        constexpr std::uint64_t digitizer_edge_top = 1;
+        constexpr std::uint64_t digitizer_edge_right = 2;
         constexpr std::uint64_t digitizer_edge_bottom = 3;
         constexpr std::uint64_t digitizer_target_main_screen = 0;
         constexpr std::string_view orientation_service_name = "com.apple.springboardservices";
@@ -475,10 +480,36 @@ namespace uxplay
             return message;
         }
 
-        // An IndigoDigitizerEvent on the phone's bottom edge.  (x, y) are
-        // fractions of the screen; with the edge set, iOS takes the touch for
+        // The edge of the upright panel that is the bottom of what the phone
+        // shows: the panel's bottom when upright, its right or left side when
+        // held sideways (the Home gesture starts there, not at the panel's
+        // bottom), its top when upside down.
+        [[nodiscard]] std::uint64_t digitizer_edge(int orientation)
+        {
+            switch (orientation)
+            {
+            case 2:
+                return digitizer_edge_top;
+            case 3:
+                return digitizer_edge_right;
+            case 4:
+                return digitizer_edge_left;
+            default:
+                return digitizer_edge_bottom;
+            }
+        }
+
+        // the position (u, v) of the picture as fractions of the phone's upright panel
+        [[nodiscard]] std::pair<double, double> digitizer_point(int orientation, int u, int v)
+        {
+            auto const [x, y] = to_panel(orientation, u, v);
+            return {x / static_cast<double>(full_scale), y / static_cast<double>(full_scale)};
+        }
+
+        // An IndigoDigitizerEvent on one edge of the phone's panel.  (x, y) are
+        // fractions of the panel; with the edge set, iOS takes the touch for
         // its own edge gesture instead of an ordinary touch in the app.
-        [[nodiscard]] xpc_value digitizer_event(double x, double y, std::uint64_t event_type)
+        [[nodiscard]] xpc_value digitizer_event(double x, double y, std::uint64_t event_type, std::uint64_t edge)
         {
             xpc_value point = xpc_value::of_dictionary();
             point.set("x", xpc_value::of_real(x));
@@ -486,7 +517,7 @@ namespace uxplay
             xpc_value payload = xpc_value::of_dictionary();
             payload.set("pointOne", std::move(point));
             payload.set("eventType", xpc_value::of_unsigned(event_type));
-            payload.set("edge", xpc_value::of_unsigned(digitizer_edge_bottom));
+            payload.set("edge", xpc_value::of_unsigned(edge));
             payload.set("target", xpc_value::of_unsigned(digitizer_target_main_screen));
             xpc_value message = xpc_value::of_dictionary();
             message.set("messageType", xpc_value::of_text("IndigoDigitizerEvent"));
@@ -576,6 +607,7 @@ namespace uxplay
         bool edge_on_screen = false;
         std::uint16_t edge_x = 0;
         std::uint16_t edge_y = 0;
+        int edge_orientation = 1; // how the phone was held when the finger went down
         std::unique_ptr<byte_stream> orientation_service; // opened with the first question
         std::string phone_words;                          // "iPhone17,2 with iOS 27.2.1"
         bool stream_running = false;
@@ -1107,13 +1139,17 @@ namespace uxplay
                                                          : digitizer_event_end;
         if (remote_xpc_connection *const edge = digitizer_connection())
         {
-            double const x = std::clamp(next.x / static_cast<double>(full_scale), 0.0, 1.0);
-            double const y = std::clamp(next.y / static_cast<double>(full_scale), 0.0, 1.0);
-            if (status const sent = edge->send(digitizer_event(x, y, event_type)); sent)
+            // the whole gesture is judged by the way the phone was held when it began
+            int const held = edge_down ? edge_orientation : orientation;
+            auto const [x, y] = digitizer_point(held, next.x, next.y);
+            std::uint64_t const side = digitizer_edge(held);
+            if (status const sent = edge->send(digitizer_event(x, y, event_type, side)); sent)
             {
                 if (!edge_down)
                 {
-                    log::info("remote control: finger on the bottom edge (digitizer, edge {})", digitizer_edge_bottom);
+                    edge_orientation = held;
+                    log::info("remote control: finger on the bottom edge (digitizer, edge {}, phone held {})", side,
+                              orientation_words(held));
                 }
                 edge_down = next.touching;
                 edge_on_screen = false;
@@ -1146,11 +1182,15 @@ namespace uxplay
         {
             return false;
         }
+        int const held = orientation; // one answer for the whole gesture
+        std::uint64_t const side = digitizer_edge(held);
         double const start_y = app_switcher_start;
         double const end_y = std::clamp(start_y - app_switcher_fraction, 0.0, 1.0);
         auto const event_at = [&](double share, std::uint64_t event_type) -> status
         {
-            return edge->send(digitizer_event(0.5, start_y + (end_y - start_y) * share, event_type));
+            int const v = static_cast<int>(std::lround((start_y + (end_y - start_y) * share) * full_scale));
+            auto const [x, y] = digitizer_point(held, full_scale / 2, v);
+            return edge->send(digitizer_event(x, y, event_type, side));
         };
         auto const began = std::chrono::steady_clock::now();
         for (;;)
@@ -1523,9 +1563,9 @@ namespace uxplay
             }
             else if (digitizer)
             {
-                static_cast<void>(digitizer->send(digitizer_event(edge_x / static_cast<double>(full_scale),
-                                                                  edge_y / static_cast<double>(full_scale),
-                                                                  digitizer_event_end)));
+                auto const [x, y] = digitizer_point(edge_orientation, edge_x, edge_y);
+                static_cast<void>(
+                    digitizer->send(digitizer_event(x, y, digitizer_event_end, digitizer_edge(edge_orientation))));
             }
             edge_down = false;
             edge_on_screen = false;

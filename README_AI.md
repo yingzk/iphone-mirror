@@ -1636,3 +1636,16 @@ jitter), keeps the smallest edges (the most content) and counts content
 changes on the cells inside them; content that enters a bar still restarts
 it. No test covers the detector: it needs a run with a phone playing a
 16:9 video sideways with the crop on automatic.
+
+1.13.41 (not verified with a phone): the swipe up from the bottom did nothing
+with the phone held sideways. `digitizer_event` sent the pointer position as
+picture fractions and always named edge 3 (the panel's bottom), which is the
+phone's bottom only when it is upright; sideways the picture's bottom is the
+panel's right (orientation 3) or left (4) side, and upside down its top (2).
+Now the position goes through `to_panel` (`digitizer_point`) and the edge is
+chosen by the way the phone is held (`digitizer_edge`: upright 3, upside down
+1, bottom on the right 2, bottom on the left 0), the orientation being fixed
+when the finger goes down. The edge numbers 0 left / 1 top / 2 right / 3 bottom
+are an inference from CGRectEdge order (only 3 was confirmed on a phone); if a
+sideways swipe still does nothing, the log line "finger on the bottom edge
+(digitizer, edge N, phone held ...)" shows which edge was sent.
