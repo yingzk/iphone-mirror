@@ -61,20 +61,6 @@ namespace uxplay
         constexpr int bottom_swipe_band_least_dip = 28;
         constexpr double bottom_swipe_least_travel = 0.04; // share of the picture's height
         constexpr int bottom_swipe_still_dip = 5; // smaller movements are a pointer held still
-        // The picture on screen follows the pointer for the whole swipe, up to
-        // the button's release: it shrinks and lifts like a card, and the
-        // presenter glides it there at every refresh.  The App Switcher is
-        // asked for once the pointer has gone up bottom_swipe_least_travel;
-        // the card then stays small until the phone's App Switcher can be on
-        // the picture (switcher_hold_ms after it was asked for, at the
-        // earliest) and only then grows back, slowly.
-        constexpr UINT_PTR picture_transition_timer_id = 3;
-        constexpr double bottom_swipe_shrink = 0.22;        // share of its size at bottom_swipe_follow_travel
-        constexpr double bottom_swipe_lift = 0.06;          // share of its height moved up there
-        constexpr double bottom_swipe_follow_travel = 0.30; // share of the picture's height
-        constexpr double picture_follow_smoothing_ms = 35.0;
-        constexpr double picture_return_smoothing_ms = 90.0;
-        constexpr UINT switcher_hold_ms = 450;
         // same idle time as the control bar (media-player behaviour)
         constexpr UINT cursor_hide_delay_ms = 3000;
         constexpr UINT message_keep_awake = WM_APP + 12;
@@ -438,12 +424,6 @@ namespace uxplay
         // bottom band (swiping); where it was pressed (client coordinates)
         bool swiping = false;
         POINT swipe_from{};
-        // the picture's transition (see bottom_swipe_shrink): asked of the
-        // presenter last; this swipe asked for the App Switcher, and when
-        double picture_scale = 1.0;
-        double picture_lift = 0.0;
-        bool switcher_sent = false;
-        std::chrono::steady_clock::time_point switcher_sent_at{};
         // when the last move went to the phone: the hold timer does not repeat
         // the position right after a move already gave it
         std::chrono::steady_clock::time_point pointer_moved_at{};
@@ -462,9 +442,6 @@ namespace uxplay
         void move_bottom_swipe(POINT client);
         void end_bottom_swipe(std::optional<POINT> released);
         [[nodiscard]] double bottom_swipe_travel(POINT client) const;
-        void apply_picture_transition(double scale, double lift, double smoothing_ms);
-        void picture_back();
-        void reset_picture_transition();
         [[nodiscard]] bool control_key(bool pressed, WPARAM key, LPARAM details);
         [[nodiscard]] bool ime_active(bool &composing) const;
         void update_dim();
@@ -695,51 +672,6 @@ namespace uxplay
                          (client.y - picture.top + 0.5) / height};
     }
 
-    // Asks for the picture at `scale` of its size, lifted `lift` of its
-    // height; the presenter glides it there (smoothing_ms, 0: at once).
-    void video_window::state::apply_picture_transition(double scale, double lift, double smoothing_ms)
-    {
-        scale = std::clamp(scale, 1.0 - bottom_swipe_shrink, 1.0);
-        lift = std::clamp(lift, 0.0, bottom_swipe_lift);
-        if (scale == picture_scale && lift == picture_lift)
-        {
-            return;
-        }
-        picture_scale = scale;
-        picture_lift = lift;
-        if (!detached && callbacks.on_picture_transition)
-        {
-            callbacks.on_picture_transition(picture_scale, picture_lift, smoothing_ms);
-        }
-    }
-
-    // The swipe is over: the picture grows back to its full size and place,
-    // but not before the App Switcher it asked for can be on the picture.
-    void video_window::state::picture_back()
-    {
-        KillTimer(window, picture_transition_timer_id);
-        if (switcher_sent)
-        {
-            auto const held = std::chrono::steady_clock::now() - switcher_sent_at;
-            auto const hold = std::chrono::milliseconds{switcher_hold_ms};
-            if (held < hold)
-            {
-                long long const remaining =
-                    std::chrono::ceil<std::chrono::milliseconds>(hold - held).count();
-                SetTimer(window, picture_transition_timer_id, static_cast<UINT>(std::max(remaining, 1LL)), nullptr);
-                return;
-            }
-        }
-        apply_picture_transition(1.0, 0.0, picture_return_smoothing_ms);
-    }
-
-    // Full size at once, with nothing pending (control ended).
-    void video_window::state::reset_picture_transition()
-    {
-        KillTimer(window, picture_transition_timer_id);
-        apply_picture_transition(1.0, 0.0, 0.0);
-    }
-
     // A press on the picture's bottom band: a swipe up from the bottom (see
     // bottom_swipe_band).  No finger goes down yet.
     void video_window::state::begin_bottom_swipe(POINT client)
@@ -748,9 +680,7 @@ namespace uxplay
         {
             return;
         }
-        KillTimer(window, picture_transition_timer_id);
         swiping = true;
-        switcher_sent = false;
         swipe_from = client;
         SetCapture(window);
     }
@@ -770,53 +700,48 @@ namespace uxplay
         {
             return;
         }
-        if (!switcher_sent)
+        int const still = MulDiv(bottom_swipe_still_dip, static_cast<int>(GetDpiForWindow(window)), 96);
+        LONG const up = swipe_from.y - client.y;
+        LONG const across = std::abs(client.x - swipe_from.x);
+        if (up <= still && across <= still)
         {
-            int const still = MulDiv(bottom_swipe_still_dip, static_cast<int>(GetDpiForWindow(window)), 96);
-            LONG const up = swipe_from.y - client.y;
-            LONG const across = std::abs(client.x - swipe_from.x);
-            if (up <= still && across <= still)
-            {
-                return; // not moved yet: still maybe a tap
-            }
-            if (up <= across)
-            {
-                // sideways or down: an ordinary finger from where the button
-                // went down (the window's own handling moves it on from here)
-                swiping = false;
-                apply_picture_transition(1.0, 0.0, picture_follow_smoothing_ms);
-                pointer_pressed = true;
-                pointer_moved_at = std::chrono::steady_clock::now();
-                pointer_position = picture_fraction(swipe_from, true).value_or(std::pair{0.5, 1.0});
-                SetTimer(window, pointer_hold_timer_id, pointer_hold_interval_ms, nullptr);
-                if (!detached && callbacks.on_pointer)
-                {
-                    callbacks.on_pointer(pointer_action::press, pointer_position.first, pointer_position.second);
-                }
-                return;
-            }
+            return; // not moved yet: still maybe a tap
         }
-        // the picture follows the pointer up (and back down) like a card
-        double const travel = std::max(bottom_swipe_travel(client), 0.0);
-        double const progress = std::clamp(travel / bottom_swipe_follow_travel, 0.0, 1.0);
-        apply_picture_transition(1.0 - bottom_swipe_shrink * progress, bottom_swipe_lift * progress,
-                                 picture_follow_smoothing_ms);
-        // the App Switcher is asked for once, while the pointer is still on its way up
-        if (!switcher_sent && travel >= bottom_swipe_least_travel)
+        if (up > across)
         {
-            switcher_sent = true;
-            switcher_sent_at = std::chrono::steady_clock::now();
-            log::info("swipe up from the bottom: App Switcher ({:.0f} % of the picture)", travel * 100.0);
-            if (!detached && callbacks.on_app_switcher)
+            // the swipe up: the App Switcher opens at once, while the pointer
+            // is still on its way up
+            if (bottom_swipe_travel(client) >= bottom_swipe_least_travel)
             {
-                callbacks.on_app_switcher();
+                double const travel = bottom_swipe_travel(client);
+                swiping = false;
+                if (GetCapture() == window)
+                {
+                    ReleaseCapture();
+                }
+                log::info("swipe up from the bottom: App Switcher ({:.0f} % of the picture)", travel * 100.0);
+                if (!detached && callbacks.on_app_switcher)
+                {
+                    callbacks.on_app_switcher();
+                }
             }
+            return;
+        }
+        // sideways or down: an ordinary finger from where the button went
+        // down (the window's own handling moves it on from here)
+        swiping = false;
+        pointer_pressed = true;
+        pointer_moved_at = std::chrono::steady_clock::now();
+        pointer_position = picture_fraction(swipe_from, true).value_or(std::pair{0.5, 1.0});
+        SetTimer(window, pointer_hold_timer_id, pointer_hold_interval_ms, nullptr);
+        if (!detached && callbacks.on_pointer)
+        {
+            callbacks.on_pointer(pointer_action::press, pointer_position.first, pointer_position.second);
         }
     }
 
     // The button is let go (`released`), or the mouse went elsewhere (empty).
-    // Without the App Switcher no finger went down: a release is a tap where
-    // it was pressed.  The picture grows back either way.
+    // No finger went down: a release is a tap where it was pressed.
     void video_window::state::end_bottom_swipe(std::optional<POINT> released)
     {
         if (!std::exchange(swiping, false))
@@ -827,8 +752,7 @@ namespace uxplay
         {
             ReleaseCapture();
         }
-        picture_back();
-        if (!switcher_sent && released && !detached && callbacks.on_pointer)
+        if (released && !detached && callbacks.on_pointer)
         {
             if (auto const position = picture_fraction(swipe_from, true); position)
             {
@@ -871,7 +795,6 @@ namespace uxplay
         if (!ready)
         {
             release_remote_input();
-            reset_picture_transition();
         }
         if (overlay)
         {
@@ -2650,16 +2573,6 @@ namespace uxplay
                 else if (!pointer_pressed)
                 {
                     KillTimer(window, pointer_hold_timer_id);
-                }
-                return 0;
-            }
-            if (wparam == picture_transition_timer_id)
-            {
-                // the App Switcher can be on the picture now: the card grows back
-                KillTimer(window, picture_transition_timer_id);
-                if (!swiping)
-                {
-                    apply_picture_transition(1.0, 0.0, picture_return_smoothing_ms);
                 }
                 return 0;
             }

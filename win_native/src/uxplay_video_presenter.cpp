@@ -272,11 +272,6 @@ namespace uxplay
         int swap_width = 0;
         int swap_height = 0;
         int bottom_inset = 0; // render thread: pixels kept free below the picture
-        // render thread: the picture on screen during a transition, as a share
-        // of its fitted size and moved up by that share of its drawn height
-        double picture_scale = 1.0;
-        double picture_lift = 0.0;
-        std::int64_t transition_stepped_ns = 0; // when it last moved towards its target (0: at rest)
 
         // per stream: hardware frame views cached per slice of one decoder texture array
         ID3D11Texture2D *cached_texture = nullptr;
@@ -305,9 +300,6 @@ namespace uxplay
         int requested_width = 0;
         int requested_height = 0;
         int requested_bottom_inset = 0;
-        double requested_picture_scale = 1.0;
-        double requested_picture_lift = 0.0;
-        double requested_picture_smoothing_ms = 0.0;
         bool stopping = false;
         presenter_statistics stats;
         std::vector<std::int64_t> interval_lateness;
@@ -329,11 +321,10 @@ namespace uxplay
         status draw(decoded_frame const &frame, picture_region const &visible, bool bilinear_only);
         status draw_into(decoded_frame const &frame, picture_region const &visible, bool bilinear_only,
                          ID3D11RenderTargetView *destination, int destination_width, int destination_height,
-                         int inset_rows = 0, double scale_factor = 1.0, double lift_factor = 0.0);
+                         int inset_rows = 0);
         outcome<captured_picture> read_back(decoded_frame const &frame, picture_region const &visible);
         void report_render_failure(failure const &problem);
         void render_loop();
-        void step_picture_transition(std::int64_t now, std::int64_t period);
         [[nodiscard]] std::optional<media_source> displayed_source() const;
     };
 
@@ -664,7 +655,7 @@ namespace uxplay
             }
         }
         return draw_into(frame, visible, bilinear_only, back_buffer_view.Get(), swap_width, swap_height,
-                         std::clamp(bottom_inset, 0, std::max(swap_height - 1, 0)), picture_scale, picture_lift);
+                         std::clamp(bottom_inset, 0, std::max(swap_height - 1, 0)));
     }
 
     // The same into any render target of destination_width x
@@ -672,8 +663,7 @@ namespace uxplay
     // read from.
     status video_presenter::state::draw_into(decoded_frame const &frame, picture_region const &visible,
                                              bool bilinear_only, ID3D11RenderTargetView *destination,
-                                             int destination_width, int destination_height, int inset_rows,
-                                             double scale_factor, double lift_factor)
+                                             int destination_width, int destination_height, int inset_rows)
     {
         ID3D11DeviceContext *context = gpu->context();
         auto views = views_for(frame);
@@ -696,13 +686,8 @@ namespace uxplay
         // (the client area) minus the inset_rows rows at its bottom: where
         // that has the part's aspect ratio it touches all four edges
         int const fit_height = std::max(destination_height - inset_rows, 1);
-        double const fitted = std::min(static_cast<double>(destination_width) / visible.width,
-                                       static_cast<double>(fit_height) / visible.height);
-        // during a transition the picture is drawn at fractional positions and
-        // keeps the filter of its fitted size: it moves without steps and its
-        // sharpness does not change on the way
-        bool const in_transition = scale_factor < 1.0 || lift_factor > 0.0;
-        double const scale = fitted * scale_factor;
+        double const scale = std::min(static_cast<double>(destination_width) / visible.width,
+                                      static_cast<double>(fit_height) / visible.height);
         double const view_width = visible.width * scale;
         double const view_height = visible.height * scale;
 
@@ -717,7 +702,7 @@ namespace uxplay
         constants.visible_scale[0] = static_cast<float>(visible.width / texture_width);
         constants.visible_scale[1] = static_cast<float>(visible.height / texture_height);
         // 0 bilinear, 1 Catmull-Rom (enlarging), 2 four-tap supersampling (shrinking)
-        constants.filter_mode = bilinear_only ? 0.0F : (fitted >= 1.02 ? 1.0F : (fitted <= 0.98 ? 2.0F : 0.0F));
+        constants.filter_mode = bilinear_only ? 0.0F : (scale >= 1.02 ? 1.0F : (scale <= 0.98 ? 2.0F : 0.0F));
         // Every fetch is clamped to the centres of the outermost texels of the
         // visible part, so no filter tap reads what lies beside it (the bars
         // that were cut off, or the padding of a decoder surface).
@@ -748,24 +733,10 @@ namespace uxplay
         ID3D11RenderTargetView *targets[] = {destination};
         context->OMSetRenderTargets(1, targets, nullptr);
         D3D11_VIEWPORT viewport{};
-        // a transition lifts the picture towards the top of its area, never out of it
-        double const picture_left = (destination_width - view_width) / 2.0;
-        double const picture_top = std::clamp((fit_height - view_height) / 2.0 - lift_factor * view_height, 0.0,
-                                              std::max(fit_height - view_height, 0.0));
-        if (in_transition)
-        {
-            viewport.TopLeftX = static_cast<float>(picture_left);
-            viewport.TopLeftY = static_cast<float>(picture_top);
-            viewport.Width = static_cast<float>(view_width);
-            viewport.Height = static_cast<float>(view_height);
-        }
-        else
-        {
-            viewport.TopLeftX = static_cast<float>(std::floor(picture_left));
-            viewport.TopLeftY = static_cast<float>(std::floor(picture_top));
-            viewport.Width = static_cast<float>(std::round(view_width));
-            viewport.Height = static_cast<float>(std::round(view_height));
-        }
+        viewport.TopLeftX = static_cast<float>(std::floor((destination_width - view_width) / 2.0));
+        viewport.TopLeftY = static_cast<float>(std::floor((fit_height - view_height) / 2.0));
+        viewport.Width = static_cast<float>(std::round(view_width));
+        viewport.Height = static_cast<float>(std::round(view_height));
         viewport.MaxDepth = 1.0F;
         context->RSSetViewports(1, &viewport);
 
@@ -901,38 +872,6 @@ namespace uxplay
         return std::nullopt;
     }
 
-    // Moves the picture on screen one refresh towards the transition asked
-    // for (under the queue lock): an exponential approach with the asked time
-    // constant, measured in real time so a late refresh catches up.
-    void video_presenter::state::step_picture_transition(std::int64_t now, std::int64_t period)
-    {
-        double const target_scale = requested_picture_scale;
-        double const target_lift = requested_picture_lift;
-        if (picture_scale == target_scale && picture_lift == target_lift)
-        {
-            transition_stepped_ns = 0;
-            return;
-        }
-        double const smoothing_ns = requested_picture_smoothing_ms * 1'000'000.0;
-        if (smoothing_ns > 0.0 && !occluded)
-        {
-            std::int64_t const elapsed = transition_stepped_ns == 0
-                                             ? period
-                                             : std::clamp<std::int64_t>(now - transition_stepped_ns, 0, 3 * period);
-            double const step = 1.0 - std::exp(-static_cast<double>(elapsed) / smoothing_ns);
-            picture_scale += (target_scale - picture_scale) * step;
-            picture_lift += (target_lift - picture_lift) * step;
-            if (std::abs(target_scale - picture_scale) >= 0.0005 || std::abs(target_lift - picture_lift) >= 0.0005)
-            {
-                transition_stepped_ns = now;
-                return;
-            }
-        }
-        picture_scale = target_scale;
-        picture_lift = target_lift;
-        transition_stepped_ns = 0;
-    }
-
     void video_presenter::state::render_loop()
     {
         system_tuning::mmcss_scope const mmcss{L"Playback"};
@@ -961,9 +900,6 @@ namespace uxplay
                 if (std::optional<media_source> const shown = displayed_source(); shown)
                 {
                     displayable = true;
-                    // a picture in transition is drawn again at every refresh until it is there
-                    work_pending = work_pending || picture_scale != requested_picture_scale ||
-                                   picture_lift != requested_picture_lift;
                     source_slot const &slot = slots[source_index(*shown)];
                     if (!slot.queue.empty())
                     {
@@ -1108,7 +1044,6 @@ namespace uxplay
                 width = requested_width;
                 height = requested_height;
                 bottom_inset = requested_bottom_inset;
-                step_picture_transition(now, period);
                 redraw_requested = false;
                 release_now = std::exchange(release_requested, false) && !shown;
             }
@@ -1260,24 +1195,6 @@ namespace uxplay
             impl->requested_width = std::max(client_width, 1);
             impl->requested_height = std::max(client_height, 1);
             impl->requested_bottom_inset = std::max(bottom_inset, 0);
-            impl->redraw_requested = true;
-        }
-        impl->wake();
-    }
-
-    void video_presenter::set_picture_transition(double scale, double lift, double smoothing_ms)
-    {
-        double const wanted_scale = std::clamp(scale, 0.1, 1.0);
-        double const wanted_lift = std::clamp(lift, 0.0, 0.5);
-        {
-            std::scoped_lock lock{impl->mutex};
-            if (impl->requested_picture_scale == wanted_scale && impl->requested_picture_lift == wanted_lift)
-            {
-                return;
-            }
-            impl->requested_picture_scale = wanted_scale;
-            impl->requested_picture_lift = wanted_lift;
-            impl->requested_picture_smoothing_ms = std::max(smoothing_ms, 0.0);
             impl->redraw_requested = true;
         }
         impl->wake();
