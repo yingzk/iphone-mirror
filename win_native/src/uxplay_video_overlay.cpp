@@ -833,6 +833,7 @@ namespace uxplay
                 // the empty part of the top bar drags the video window
                 POINT cursor{};
                 GetCursorPos(&cursor);
+                ReleaseCapture(); // the move loop takes the mouse only when nothing holds it
                 SendMessageW(owner, WM_NCLBUTTONDOWN, HTCAPTION,
                              MAKELPARAM(cursor.x, cursor.y));
                 return 0;

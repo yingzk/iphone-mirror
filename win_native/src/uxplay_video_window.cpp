@@ -1918,6 +1918,26 @@ namespace uxplay
                 SetCapture(window);
                 return 0;
             }
+            // The window has no title bar: without control a drag anywhere on
+            // the picture moves it (a double-click still toggles full screen);
+            // while controlling, Alt + drag does (a plain press is a finger).
+            if (!is_fullscreen.load() && !IsZoomed(window) &&
+                (!controlling() || GetKeyState(VK_MENU) < 0))
+            {
+                if (!held_keys.empty())
+                {
+                    held_keys.clear(); // Alt must not stay down on the phone
+                    if (!detached && callbacks.on_keys)
+                    {
+                        callbacks.on_keys(held_keys);
+                    }
+                }
+                POINT cursor{};
+                GetCursorPos(&cursor);
+                ReleaseCapture();
+                SendMessageW(window, WM_NCLBUTTONDOWN, HTCAPTION, MAKELPARAM(cursor.x, cursor.y));
+                return 0;
+            }
             if (controlling())
             {
                 // a finger goes down where the pointer is (nothing on the bars)
@@ -2002,6 +2022,14 @@ namespace uxplay
             if (std::exchange(right_click_consumed, false))
             {
                 return 0; // no WM_CONTEXTMENU for the click that cancelled a frame
+            }
+            if (!framing)
+            {
+                // right click: the menu, with or without control (opened here,
+                // not left to WM_CONTEXTMENU)
+                show_cursor_again();
+                show_tray_menu();
+                return 0;
             }
             break;
         case WM_CONTEXTMENU:
