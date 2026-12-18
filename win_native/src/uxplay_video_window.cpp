@@ -965,8 +965,9 @@ namespace uxplay
         {
             top_bar->dismiss(); // the bar is not part of a swipe from the left
         }
-        // the middle of the picture's first column of pixels
-        pointer_position = {0.5 / width, std::clamp((client.y - picture.top + 0.5) / height, 0.0, 1.0)};
+        // just inside the picture's left edge (same start as the scripted back gesture)
+        double const left_edge = std::max(0.004, 0.5 / width);
+        pointer_position = {left_edge, std::clamp((client.y - picture.top + 0.5) / height, 0.0, 1.0)};
         pointer_moved_at = std::chrono::steady_clock::now();
         SetCapture(window);
         SetTimer(window, pointer_hold_timer_id, pointer_hold_interval_ms, nullptr);
@@ -1005,7 +1006,7 @@ namespace uxplay
         {
             return;
         }
-        double const edge = 0.5 / width;
+        double const edge = std::max(0.004, 0.5 / width);
         std::pair<double, double> const position{
             std::clamp(edge + left_swipe_travel(client), 0.0, 1.0),
             std::clamp((client.y - picture.top + 0.5) / height, 0.0, 1.0)};

@@ -112,10 +112,10 @@ namespace uxplay
         // lifts.  The left edge is the mirrored picture's left, whatever way
         // the phone is held (to_panel turns it).
         constexpr double edge_back_start = 0.004;
-        constexpr double edge_back_fraction = 0.5;
-        constexpr auto edge_back_travel = std::chrono::milliseconds{250};
-        constexpr auto edge_back_hold = std::chrono::milliseconds{80};
-        constexpr auto edge_back_step = std::chrono::milliseconds{16};
+        constexpr double edge_back_fraction = 0.45;
+        constexpr auto edge_back_travel = std::chrono::milliseconds{110};
+        constexpr auto edge_back_hold = std::chrono::milliseconds{0};
+        constexpr auto edge_back_step = std::chrono::milliseconds{10};
         // The Home gesture, for a phone that offers no button service: up from
         // just inside the bottom edge and lifted at once (held, it would be
         // the App Switcher)
@@ -271,6 +271,7 @@ namespace uxplay
             std::uint16_t x = 0;        // edge_touch, scroll, swipe
             std::uint16_t y = 0;
             bool touching = false; // edge_touch
+            bool edge_moved = false; // edge_touch: true only for moves after the initial press
             edge_kind edge = edge_kind::bottom; // edge_touch
             int delta_x = 0;
             int delta_y = 0;
@@ -635,6 +636,7 @@ namespace uxplay
         bool stopping = false;
         bool accepting = false;    // input reaches the phone: commands are taken
         unsigned fingers_down = 0; // of the touches taken so far: a bit per identity
+        bool edge_queued_down = false; // of the edge touches taken so far: whether the edge finger is down
 
         // ---- the session with the phone (worker thread only) ---------------------------------
         usbmux_device device;
@@ -700,8 +702,8 @@ namespace uxplay
                 queue.back() = std::move(next); // only the newest position of a move matters
                 return;
             }
-            if (next.type == command::kind::edge_touch && next.touching && !queue.empty() &&
-                queue.back().type == command::kind::edge_touch && queue.back().touching &&
+            if (next.type == command::kind::edge_touch && next.edge_moved && !queue.empty() &&
+                queue.back().type == command::kind::edge_touch && queue.back().edge_moved &&
                 queue.back().edge == next.edge)
             {
                 queue.back() = std::move(next); // the finger on the edge moved: only its newest place matters
@@ -718,6 +720,7 @@ namespace uxplay
                 release.type = command::kind::release_all;
                 queue.push_back(std::move(release));
                 fingers_down = 0;
+                edge_queued_down = false;
                 return;
             }
             queue.push_back(std::move(next));
@@ -1956,6 +1959,7 @@ namespace uxplay
                 std::scoped_lock lock{mutex};
                 accepting = true;
                 fingers_down = 0;
+                edge_queued_down = false;
             }
             report(remote_control_state::ready, remote_control_problem::none,
                    std::format("{} on the cable, held {}; ready after {} ms", phone_words,
@@ -2124,7 +2128,16 @@ namespace uxplay
         next.x = x;
         next.y = y;
         next.touching = touching;
-        impl->push(std::move(next));
+        {
+            std::scoped_lock lock{impl->mutex};
+            next.edge_moved = impl->edge_queued_down && touching;
+            if (impl->accepting)
+            {
+                impl->edge_queued_down = touching;
+            }
+            impl->push_locked(std::move(next));
+        }
+        impl->wake.notify_one();
     }
 
     void remote_control::left_edge_touch(std::uint16_t x, std::uint16_t y, bool touching)
@@ -2135,7 +2148,16 @@ namespace uxplay
         next.x = x;
         next.y = y;
         next.touching = touching;
-        impl->push(std::move(next));
+        {
+            std::scoped_lock lock{impl->mutex};
+            next.edge_moved = impl->edge_queued_down && touching;
+            if (impl->accepting)
+            {
+                impl->edge_queued_down = touching;
+            }
+            impl->push_locked(std::move(next));
+        }
+        impl->wake.notify_one();
     }
 
     void remote_control::drag(std::uint16_t x, std::uint16_t y, int delta_x, int delta_y)
