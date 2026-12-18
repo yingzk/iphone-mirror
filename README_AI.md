@@ -688,15 +688,16 @@ input services are missing: install the Developer Disk Image (state
   a system edge gesture to iOS: only this path makes the bottom-edge swipe run
   the phone's own Home / App Switcher transition; the raw touchscreen report
   (surface 257) has no edge attribute, so iOS treats such a touch as an
-  ordinary touch inside the app. `edge_touch()` is a live finger on the
-  bottom edge (the swipe up from the bottom of the picture), `left_edge_touch()`
-  a live finger on the left edge (the back gesture), and `app_switcher()`
-  a timed swipe up from it held a moment; both fall back to the touchscreen
-  report when the phone offers no indigo service. Wheel scrolling and the flicks are a fifth finger of
-  the program's own whose position follows the clock, not the number of
-  reports. The engine speaks in 0..65535 across the picture as mirrored;
-  `to_panel` turns that by the interface orientation SpringBoard reports
-  (asked once a second and when the picture changes shape).
+  ordinary touch inside the app (which is exactly what the back gesture needs,
+  since it is an app edge-pan rather than a system edge). `edge_touch()` is a
+  live finger on the bottom edge (the swipe up from the bottom of the picture)
+  and `app_switcher()` a timed swipe up from it held a moment; both fall back
+  to the touchscreen report when the phone offers no indigo service. Wheel
+  scrolling and the flicks are a fifth finger of the program's own whose
+  position follows the clock, not the number of reports. The engine speaks in
+  0..65535 across the picture as mirrored; `to_panel` turns that by the
+  interface orientation SpringBoard reports (asked once a second and when the
+  picture changes shape).
 * **Developer Disk Image.** On iOS 27 it is a "Cryptex1": Xcode installs it
   through `com.apple.security.cryptexd.remote` with persistence "until the
   next software update", and so does `ensure_developer_image`. The image
@@ -1777,9 +1778,9 @@ instead of being sent to the phone as keys few apps act on. Alt + Left / Right
 still flick sideways, and the other arrow keys stay plain keys.
 
 1.13.48 (not verified with a phone): a press on the picture's left band (8% of
-its width, at least 24 dip) is a live finger on the phone's left edge, the way
-the bottom band is a live finger on the bottom edge: it is sent as an
-IndigoDigitizerEvent with the left edge, so iOS runs its own native back
-transition under the pointer (the screen follows the finger and goes back when
-it is dragged right or lifted), instead of the scripted edge pan Alt + Left
-sends. A press that moved no more than 5 dip is a tap where it was pressed.
+its width, at least 24 dip) is the phone's back gesture. The back gesture is an
+app edge-pan, not a system digitizer edge, so the finger is an ordinary touch
+that goes down at the picture's left edge and follows the pointer right
+(1:1, so iOS runs its native interactive back transition under it); it goes
+down only once the pointer really drags, so a press that moved no more than
+5 dip is a tap where it was pressed.

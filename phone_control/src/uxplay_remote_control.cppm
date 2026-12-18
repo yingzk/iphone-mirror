@@ -122,10 +122,6 @@ export namespace uxplay
         // follows the pointer while touching is true and lifts when false.
         // A phone without the digitizer service gets a plain touch instead.
         void edge_touch(std::uint16_t x, std::uint16_t y, bool touching);
-        // The same live finger on the phone's left edge, sent with the left
-        // edge: iOS takes it for its own back gesture, so the screen follows
-        // the finger and goes back when it is dragged far enough or lifted.
-        void left_edge_touch(std::uint16_t x, std::uint16_t y, bool touching);
         // Scrolls what is under (x, y) by (delta_x, delta_y), all in the units
         // of touch_point: a finger of its own drags that far and rests before
         // it lifts (the content follows it and stops there).

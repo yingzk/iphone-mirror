@@ -63,9 +63,9 @@ namespace uxplay
         constexpr int bottom_swipe_band_least_dip = 28;
         constexpr int bottom_swipe_still_dip = 5; // smaller movements are a pointer held still
         // A press this close to the picture's left edge is the phone's back
-        // gesture: a live finger on the left edge (like the bottom edge's
-        // edge_touch, but with the left edge), so iOS runs its own native
-        // back transition under the pointer.
+        // gesture: the finger goes down at the left edge as an ordinary touch
+        // (the back gesture is an app edge-pan, not a digitizer system edge),
+        // so iOS runs its own native back transition under the pointer.
         constexpr double left_swipe_band = 0.08;
         constexpr int left_swipe_band_least_dip = 24;
         // same idle time as the control bar (media-player behaviour)
@@ -547,11 +547,13 @@ namespace uxplay
         bool swiping = false;
         bool swipe_moved = false;
         POINT swipe_from{};
-        // a press on the left band (see left_swipe_band): a live finger on the
-        // phone's left edge (the back gesture), with pointer_pressed like the
-        // bottom edge
+        // a press on the left band (see left_swipe_band): a finger on the
+        // phone's left edge as an ordinary touch (the back gesture).  The
+        // finger does not go down until the pointer really drags, so a press
+        // that never moves stays a tap where it was pressed.
         bool left_swiping = false;
         bool left_swipe_moved = false;
+        bool left_swipe_started = false; // the finger is down on the left edge
         POINT left_swipe_from{};
         // when the last move went to the phone: the hold timer does not repeat
         // the position right after a move already gave it
@@ -936,9 +938,11 @@ namespace uxplay
         }
     }
 
-    // A press on the picture's left band: a live finger on the phone's left
-    // edge (see left_swipe_band), the phone's own back gesture.  It is like
-    // the bottom edge: the phone runs its native transition under the finger.
+    // A press on the picture's left band: a finger on the phone's left edge
+    // (see left_swipe_band), the phone's own back gesture.  The finger is an
+    // ordinary touch (the back gesture is an app edge-pan, not a digitizer
+    // system edge), and it goes down only once the pointer really drags, so a
+    // press that never moves stays a tap where it was pressed.
     void video_window::state::begin_left_swipe(POINT client)
     {
         if (!controlling() || pointer_pressed || swiping || left_swiping)
@@ -946,30 +950,19 @@ namespace uxplay
             return;
         }
         RECT const picture = picture_rectangle();
-        LONG const width = picture.right - picture.left;
-        LONG const height = picture.bottom - picture.top;
-        auto const position = picture_fraction(client, true);
-        if (width <= 0 || height <= 0 || !position)
+        if (picture.right <= picture.left || picture.bottom <= picture.top)
         {
             return;
         }
         left_swiping = true;
         left_swipe_moved = false;
+        left_swipe_started = false;
         left_swipe_from = client;
-        pointer_pressed = true;
         if (top_bar)
         {
             top_bar->dismiss(); // the bar is not part of a swipe from the left
         }
-        // the middle of the picture's first column of pixels
-        pointer_position = {0.5 / width, position->second};
-        pointer_moved_at = std::chrono::steady_clock::now();
         SetCapture(window);
-        SetTimer(window, pointer_hold_timer_id, pointer_hold_interval_ms, nullptr);
-        if (!detached && callbacks.on_left_edge_pointer)
-        {
-            callbacks.on_left_edge_pointer(pointer_action::press, pointer_position.first, pointer_position.second);
-        }
     }
 
     // How far the swipe went right from its press, as a share of the picture's width.
@@ -992,8 +985,10 @@ namespace uxplay
         {
             left_swipe_moved = true; // no tap any more
         }
-        // the finger on the edge follows the pointer 1:1: right from the edge
-        // by as much as the pointer went right from its press
+        if (!left_swipe_moved)
+        {
+            return; // the finger stays off the phone until the drag is real
+        }
         RECT const picture = picture_rectangle();
         LONG const width = picture.right - picture.left;
         LONG const height = picture.bottom - picture.top;
@@ -1001,6 +996,21 @@ namespace uxplay
         {
             return;
         }
+        if (!std::exchange(left_swipe_started, true))
+        {
+            // the finger goes down at the picture's left edge, at the press's height
+            pointer_pressed = true;
+            pointer_position = {0.5 / width,
+                                std::clamp((left_swipe_from.y - picture.top + 0.5) / height, 0.0, 1.0)};
+            pointer_moved_at = std::chrono::steady_clock::now();
+            SetTimer(window, pointer_hold_timer_id, pointer_hold_interval_ms, nullptr);
+            if (!detached && callbacks.on_pointer)
+            {
+                callbacks.on_pointer(pointer_action::press, pointer_position.first, pointer_position.second);
+            }
+        }
+        // the finger on the edge follows the pointer 1:1: right from the edge
+        // by as much as the pointer went right from its press
         double const edge = 0.5 / width;
         std::pair<double, double> const position{
             std::clamp(edge + left_swipe_travel(client), 0.0, 1.0),
@@ -1009,9 +1019,9 @@ namespace uxplay
         {
             pointer_position = position;
             pointer_moved_at = std::chrono::steady_clock::now();
-            if (!detached && callbacks.on_left_edge_pointer)
+            if (!detached && callbacks.on_pointer)
             {
-                callbacks.on_left_edge_pointer(pointer_action::move, pointer_position.first, pointer_position.second);
+                callbacks.on_pointer(pointer_action::move, pointer_position.first, pointer_position.second);
             }
         }
     }
@@ -1025,19 +1035,21 @@ namespace uxplay
         {
             return;
         }
-        if (std::exchange(pointer_pressed, false))
+        bool const started = std::exchange(left_swipe_started, false);
+        bool const moved = std::exchange(left_swipe_moved, false);
+        if (started && std::exchange(pointer_pressed, false))
         {
             KillTimer(window, pointer_hold_timer_id);
-            if (!detached && callbacks.on_left_edge_pointer)
+            if (!detached && callbacks.on_pointer)
             {
-                callbacks.on_left_edge_pointer(pointer_action::release, pointer_position.first, pointer_position.second);
+                callbacks.on_pointer(pointer_action::release, pointer_position.first, pointer_position.second);
             }
         }
         if (GetCapture() == window)
         {
             ReleaseCapture();
         }
-        if (released && !left_swipe_moved && !detached && callbacks.on_pointer)
+        if (released && !moved && !detached && callbacks.on_pointer)
         {
             if (auto const position = picture_fraction(left_swipe_from, true); position)
             {
@@ -3376,9 +3388,7 @@ namespace uxplay
                 // the finger still rests where the pointer is; not right after
                 // a move, which has just said where it is (a second report of
                 // the same position makes the phone see the finger stop)
-                auto const &hold = swiping      ? callbacks.on_edge_pointer
-                                   : left_swiping ? callbacks.on_left_edge_pointer
-                                                  : callbacks.on_pointer;
+                auto const &hold = swiping ? callbacks.on_edge_pointer : callbacks.on_pointer;
                 if (pointer_pressed && !detached && hold &&
                     std::chrono::steady_clock::now() - pointer_moved_at >=
                         std::chrono::milliseconds{pointer_hold_interval_ms})
