@@ -132,9 +132,9 @@ export namespace uxplay
         // pointer's place on the picture, or its middle when the pointer is
         // elsewhere
         std::function<void(swipe_action action, double x, double y)> on_swipe;
-        // a drag to the right that started on the picture's left edge: the
-        // phone's back gesture (what Alt + Left sends)
-        std::function<void()> on_back;
+        // a live finger on the phone's left edge (the back gesture): the phone
+        // runs its own back transition under it, same positions as on_pointer
+        std::function<void(pointer_action action, double x, double y)> on_left_edge_pointer;
         // the HID keyboard usages (page 7) held down now; empty: none
         std::function<void(std::span<std::uint8_t const> usages)> on_keys;
         // press and release the HID keyboard usages quickly (Ctrl+3: Spotlight)

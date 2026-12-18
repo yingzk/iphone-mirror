@@ -683,13 +683,14 @@ input services are missing: install the Developer Disk Image (state
   connection per press). Edge gestures: the same `com.apple.coredevice.hid.indigo`
   service takes `IndigoDigitizerEvent` messages (`com.apple.coredevice.feature.remote.hid.digitizer`):
   `pointOne {x, y}` as doubles (fractions 0..1 of the screen), `eventType`
-  (0 start, 1 position, 2 end), `edge` (0 none, 1 top, 2 left, 3 bottom,
-  4 right), `target` (0 main screen). A touch that names an edge is a system
-  edge gesture to iOS: only this path makes the bottom-edge swipe run the
-  phone's own Home / App Switcher transition; the raw touchscreen report
+  (0 start, 1 position, 2 end), `edge` (CGRectEdge order: 0 left, 1 top,
+  2 right, 3 bottom), `target` (0 main screen). A touch that names an edge is
+  a system edge gesture to iOS: only this path makes the bottom-edge swipe run
+  the phone's own Home / App Switcher transition; the raw touchscreen report
   (surface 257) has no edge attribute, so iOS treats such a touch as an
   ordinary touch inside the app. `edge_touch()` is a live finger on the
-  bottom edge (the swipe up from the bottom of the picture), `app_switcher()`
+  bottom edge (the swipe up from the bottom of the picture), `left_edge_touch()`
+  a live finger on the left edge (the back gesture), and `app_switcher()`
   a timed swipe up from it held a moment; both fall back to the touchscreen
   report when the phone offers no indigo service. Wheel scrolling and the flicks are a fifth finger of
   the program's own whose position follows the clock, not the number of
@@ -1775,10 +1776,10 @@ Down = next; a feed such as Douyin's switches posts with a vertical swipe),
 instead of being sent to the phone as keys few apps act on. Alt + Left / Right
 still flick sideways, and the other arrow keys stay plain keys.
 
-1.13.48 (not verified with a phone): a left-to-right drag that starts on the
-picture's left band (8% of its width, at least 24 dip) is the phone's back
-gesture, like Alt + Left at the left edge. Unlike the bottom band there is no
-live left-edge touch, so nothing is sent while the button is down: on release
-a drag of at least 12% of the picture's width to the right calls
-`control->back()` (the scripted edge pan); a press that moved no more than
-5 dip is a tap where it was pressed, and a shorter drag is dropped.
+1.13.48 (not verified with a phone): a press on the picture's left band (8% of
+its width, at least 24 dip) is a live finger on the phone's left edge, the way
+the bottom band is a live finger on the bottom edge: it is sent as an
+IndigoDigitizerEvent with the left edge, so iOS runs its own native back
+transition under the pointer (the screen follows the finger and goes back when
+it is dragged right or lifted), instead of the scripted edge pan Alt + Left
+sends. A press that moved no more than 5 dip is a tap where it was pressed.

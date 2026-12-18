@@ -62,17 +62,12 @@ namespace uxplay
         constexpr double bottom_swipe_band = 0.08;
         constexpr int bottom_swipe_band_least_dip = 28;
         constexpr int bottom_swipe_still_dip = 5; // smaller movements are a pointer held still
-        // A press this close to the picture's left edge is a candidate for the
-        // phone's back gesture: unlike the bottom edge there is no live touch
-        // on it (edge_touch is the bottom edge only), so nothing is sent until
-        // the button is let go.  Dragged right past
-        // left_swipe_back_fraction of the picture's width before release runs
-        // control->back() - the same scripted edge pan Alt+Left sends; a press
-        // that hardly moved (bottom_swipe_still_dip) is a tap where it was
-        // pressed; in between, the candidate is dropped.
+        // A press this close to the picture's left edge is the phone's back
+        // gesture: a live finger on the left edge (like the bottom edge's
+        // edge_touch, but with the left edge), so iOS runs its own native
+        // back transition under the pointer.
         constexpr double left_swipe_band = 0.08;
         constexpr int left_swipe_band_least_dip = 24;
-        constexpr double left_swipe_back_fraction = 0.12;
         // same idle time as the control bar (media-player behaviour)
         constexpr UINT cursor_hide_delay_ms = 3000;
         constexpr UINT message_keep_awake = WM_APP + 12;
@@ -552,9 +547,9 @@ namespace uxplay
         bool swiping = false;
         bool swipe_moved = false;
         POINT swipe_from{};
-        // a press on the left band (see left_swipe_band): a candidate for the
-        // phone's back gesture, sent on release only; not pointer_pressed, so
-        // nothing goes to the phone while the button is down
+        // a press on the left band (see left_swipe_band): a live finger on the
+        // phone's left edge (the back gesture), with pointer_pressed like the
+        // bottom edge
         bool left_swiping = false;
         bool left_swipe_moved = false;
         POINT left_swipe_from{};
@@ -579,6 +574,7 @@ namespace uxplay
         void begin_left_swipe(POINT client);
         void move_left_swipe(POINT client);
         void end_left_swipe(std::optional<POINT> released);
+        [[nodiscard]] double left_swipe_travel(POINT client) const;
         [[nodiscard]] bool control_key(bool pressed, WPARAM key, LPARAM details);
         [[nodiscard]] bool ime_active(bool &composing) const;
         void update_dim();
@@ -940,10 +936,9 @@ namespace uxplay
         }
     }
 
-    // A press on the picture's left band: a candidate for the phone's back
-    // gesture (see left_swipe_band).  Nothing goes to the phone while the
-    // button is down: the back gesture is a scripted edge pan (on_back, the
-    // same Alt+Left sends).
+    // A press on the picture's left band: a live finger on the phone's left
+    // edge (see left_swipe_band), the phone's own back gesture.  It is like
+    // the bottom edge: the phone runs its native transition under the finger.
     void video_window::state::begin_left_swipe(POINT client)
     {
         if (!controlling() || pointer_pressed || swiping || left_swiping)
@@ -951,21 +946,41 @@ namespace uxplay
             return;
         }
         RECT const picture = picture_rectangle();
-        if (picture.right <= picture.left || picture.bottom <= picture.top)
+        LONG const width = picture.right - picture.left;
+        LONG const height = picture.bottom - picture.top;
+        auto const position = picture_fraction(client, true);
+        if (width <= 0 || height <= 0 || !position)
         {
             return;
         }
         left_swiping = true;
         left_swipe_moved = false;
         left_swipe_from = client;
+        pointer_pressed = true;
         if (top_bar)
         {
-            top_bar->dismiss();
+            top_bar->dismiss(); // the bar is not part of a swipe from the left
         }
+        // the middle of the picture's first column of pixels
+        pointer_position = {0.5 / width, position->second};
+        pointer_moved_at = std::chrono::steady_clock::now();
         SetCapture(window);
+        SetTimer(window, pointer_hold_timer_id, pointer_hold_interval_ms, nullptr);
+        if (!detached && callbacks.on_left_edge_pointer)
+        {
+            callbacks.on_left_edge_pointer(pointer_action::press, pointer_position.first, pointer_position.second);
+        }
     }
 
-    // The pointer moved during a press on the left band.
+    // How far the swipe went right from its press, as a share of the picture's width.
+    double video_window::state::left_swipe_travel(POINT client) const
+    {
+        RECT const picture = picture_rectangle();
+        LONG const width = picture.right - picture.left;
+        return width > 0 ? static_cast<double>(client.x - left_swipe_from.x) / width : 0.0;
+    }
+
+    // The pointer moved during a swipe from the left.
     void video_window::state::move_left_swipe(POINT client)
     {
         if (!left_swiping)
@@ -977,44 +992,58 @@ namespace uxplay
         {
             left_swipe_moved = true; // no tap any more
         }
+        // the finger on the edge follows the pointer 1:1: right from the edge
+        // by as much as the pointer went right from its press
+        RECT const picture = picture_rectangle();
+        LONG const width = picture.right - picture.left;
+        LONG const height = picture.bottom - picture.top;
+        if (width <= 0 || height <= 0)
+        {
+            return;
+        }
+        double const edge = 0.5 / width;
+        std::pair<double, double> const position{
+            std::clamp(edge + left_swipe_travel(client), 0.0, 1.0),
+            std::clamp((client.y - picture.top + 0.5) / height, 0.0, 1.0)};
+        if (position != pointer_position)
+        {
+            pointer_position = position;
+            pointer_moved_at = std::chrono::steady_clock::now();
+            if (!detached && callbacks.on_left_edge_pointer)
+            {
+                callbacks.on_left_edge_pointer(pointer_action::move, pointer_position.first, pointer_position.second);
+            }
+        }
     }
 
     // The button is let go (`released`), or the mouse went elsewhere (empty).
-    // Dragged right far enough: the phone's back gesture.  A press that hardly
-    // moved: a tap where it was pressed.  Anything in between is dropped.
+    // The finger on the left edge lifts where it is: the phone decides what
+    // the swipe was.  A press that hardly moved is a tap where it was pressed.
     void video_window::state::end_left_swipe(std::optional<POINT> released)
     {
         if (!std::exchange(left_swiping, false))
         {
             return;
         }
-        bool const moved = std::exchange(left_swipe_moved, false);
+        if (std::exchange(pointer_pressed, false))
+        {
+            KillTimer(window, pointer_hold_timer_id);
+            if (!detached && callbacks.on_left_edge_pointer)
+            {
+                callbacks.on_left_edge_pointer(pointer_action::release, pointer_position.first, pointer_position.second);
+            }
+        }
         if (GetCapture() == window)
         {
             ReleaseCapture();
         }
-        if (!released || detached)
+        if (released && !left_swipe_moved && !detached && callbacks.on_pointer)
         {
-            return;
-        }
-        if (!moved)
-        {
-            if (callbacks.on_pointer)
+            if (auto const position = picture_fraction(left_swipe_from, true); position)
             {
-                if (auto const position = picture_fraction(left_swipe_from, true); position)
-                {
-                    callbacks.on_pointer(pointer_action::press, position->first, position->second);
-                    callbacks.on_pointer(pointer_action::release, position->first, position->second);
-                }
+                callbacks.on_pointer(pointer_action::press, position->first, position->second);
+                callbacks.on_pointer(pointer_action::release, position->first, position->second);
             }
-            return;
-        }
-        RECT const picture = picture_rectangle();
-        LONG const width = picture.right - picture.left;
-        double const travel = width > 0 ? static_cast<double>(released->x - left_swipe_from.x) / width : 0.0;
-        if (travel >= left_swipe_back_fraction && callbacks.on_back)
-        {
-            callbacks.on_back();
         }
     }
 
@@ -3214,7 +3243,7 @@ namespace uxplay
             {
                 move_left_swipe(POINT{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)});
             }
-            if (pointer_pressed && !swiping)
+            if (pointer_pressed && !swiping && !left_swiping)
             {
                 // the finger follows the pointer; it stays on the screen's
                 // edge when the pointer leaves it
@@ -3347,7 +3376,9 @@ namespace uxplay
                 // the finger still rests where the pointer is; not right after
                 // a move, which has just said where it is (a second report of
                 // the same position makes the phone see the finger stop)
-                auto const &hold = swiping ? callbacks.on_edge_pointer : callbacks.on_pointer;
+                auto const &hold = swiping      ? callbacks.on_edge_pointer
+                                   : left_swiping ? callbacks.on_left_edge_pointer
+                                                  : callbacks.on_pointer;
                 if (pointer_pressed && !detached && hold &&
                     std::chrono::steady_clock::now() - pointer_moved_at >=
                         std::chrono::milliseconds{pointer_hold_interval_ms})

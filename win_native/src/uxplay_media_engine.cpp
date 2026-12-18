@@ -524,6 +524,7 @@ namespace uxplay
         [[nodiscard]] std::optional<touch_point> control_point(double x, double y, bool touching);
         void control_pointer(pointer_action action, double x, double y);
         void control_edge_pointer(pointer_action action, double x, double y);
+        void control_left_edge_pointer(pointer_action action, double x, double y);
         void control_wheel(double x, double y, double horizontal, double vertical, bool fine);
         void control_swipe(swipe_action action, double x, double y);
         void control_app_switcher();
@@ -981,6 +982,22 @@ namespace uxplay
         if (control)
         {
             control->edge_touch(point->x, point->y, point->touching);
+        }
+    }
+
+    // The finger on the phone's left edge (the back gesture): sent the same
+    // way, with the left edge, so the phone runs its own back transition.
+    void media_engine::state::control_left_edge_pointer(pointer_action action, double x, double y)
+    {
+        std::optional<touch_point> const point = control_point(x, y, action != pointer_action::release);
+        if (!point)
+        {
+            return;
+        }
+        std::scoped_lock lock{control_mutex};
+        if (control)
+        {
+            control->left_edge_touch(point->x, point->y, point->touching);
         }
     }
 
@@ -2433,6 +2450,10 @@ namespace uxplay
         {
             engine->control_edge_pointer(action, x, y);
         };
+        window_events.on_left_edge_pointer = [engine](pointer_action action, double x, double y)
+        {
+            engine->control_left_edge_pointer(action, x, y);
+        };
         window_events.on_wheel = [engine](double x, double y, double horizontal, double vertical, bool fine)
         {
             engine->control_wheel(x, y, horizontal, vertical, fine);
@@ -2456,16 +2477,6 @@ namespace uxplay
         window_events.on_swipe = [engine](swipe_action action, double x, double y)
         {
             engine->control_swipe(action, x, y);
-        };
-        window_events.on_back = [engine]
-        {
-            // the phone's own back gesture (a steady edge pan), the same
-            // Alt + Left at the left edge sends
-            std::scoped_lock lock{engine->control_mutex};
-            if (engine->control)
-            {
-                engine->control->back();
-            }
         };
         window_events.on_home_button = [engine]
         {

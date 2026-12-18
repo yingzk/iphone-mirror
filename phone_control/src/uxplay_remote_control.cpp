@@ -254,6 +254,14 @@ namespace uxplay
                 release_all // what waited was dropped: nothing may stay pressed
             };
 
+            // which edge of the picture an edge_touch is on (the panel's own
+            // edge is worked out when the phone is held)
+            enum class edge_kind
+            {
+                bottom,
+                left,
+            };
+
             kind type = kind::touch;
             std::array<touch_point, user_fingers> points{}; // touch
             std::size_t point_count = 0;
@@ -261,6 +269,7 @@ namespace uxplay
             std::uint16_t x = 0;        // edge_touch, scroll, swipe
             std::uint16_t y = 0;
             bool touching = false; // edge_touch
+            edge_kind edge = edge_kind::bottom; // edge_touch
             int delta_x = 0;
             int delta_y = 0;
             std::vector<std::uint8_t> usages; // keys
@@ -500,6 +509,24 @@ namespace uxplay
             }
         }
 
+        // The edge of the upright panel that is the left of what the phone
+        // shows: the panel's left when upright, its right when upside down,
+        // its bottom or top when held sideways (the back gesture starts there).
+        [[nodiscard]] std::uint64_t digitizer_left_edge(int orientation)
+        {
+            switch (orientation)
+            {
+            case 2:
+                return digitizer_edge_right;
+            case 3:
+                return digitizer_edge_bottom;
+            case 4:
+                return digitizer_edge_top;
+            default:
+                return digitizer_edge_left;
+            }
+        }
+
         // the position (u, v) of the picture as fractions of the phone's upright panel
         [[nodiscard]] std::pair<double, double> digitizer_point(int orientation, int u, int v)
         {
@@ -612,6 +639,7 @@ namespace uxplay
         std::uint16_t edge_x = 0;
         std::uint16_t edge_y = 0;
         int edge_orientation = 1; // how the phone was held when the finger went down
+        command::edge_kind active_edge = command::edge_kind::bottom; // the edge that finger is on
         std::unique_ptr<byte_stream> orientation_service; // opened with the first question
         std::string phone_words;                          // "iPhone17,2 with iOS 27.2.1"
         bool stream_running = false;
@@ -653,7 +681,8 @@ namespace uxplay
                 return;
             }
             if (next.type == command::kind::edge_touch && next.touching && !queue.empty() &&
-                queue.back().type == command::kind::edge_touch && queue.back().touching)
+                queue.back().type == command::kind::edge_touch && queue.back().touching &&
+                queue.back().edge == next.edge)
             {
                 queue.back() = std::move(next); // the finger on the edge moved: only its newest place matters
                 return;
@@ -1150,10 +1179,11 @@ namespace uxplay
         return digitizer.get();
     }
 
-    // The live finger on the phone's bottom edge: an IndigoDigitizerEvent
-    // carrying the bottom edge, so that iOS runs its own edge gesture under
-    // the pointer (Home, or the App Switcher when it is held).  A phone
-    // without the digitizer service gets the finger on the touch screen.
+    // The live finger on an edge of the picture: an IndigoDigitizerEvent
+    // carrying that edge (the bottom one for Home / the App Switcher, the
+    // left one for the back gesture), so that iOS runs its own edge gesture
+    // under the pointer.  A phone without the digitizer service gets the
+    // finger on the touch screen.
     status remote_control::state::send_edge_touch(command const &next)
     {
         if (!edge_down && !next.touching)
@@ -1168,13 +1198,16 @@ namespace uxplay
             // the whole gesture is judged by the way the phone was held when it began
             int const held = edge_down ? edge_orientation : orientation;
             auto const [x, y] = digitizer_point(held, next.x, next.y);
-            std::uint64_t const side = digitizer_edge(held);
+            std::uint64_t const side =
+                next.edge == command::edge_kind::left ? digitizer_left_edge(held) : digitizer_edge(held);
             if (status const sent = edge->send(digitizer_event(x, y, event_type, side)); sent)
             {
                 if (!edge_down)
                 {
                     edge_orientation = held;
-                    log::info("remote control: finger on the bottom edge (digitizer, edge {}, phone held {})", side,
+                    active_edge = next.edge;
+                    log::info("remote control: finger on the {} edge (digitizer, edge {}, phone held {})",
+                              next.edge == command::edge_kind::left ? "left" : "bottom", side,
                               orientation_words(held));
                 }
                 edge_down = next.touching;
@@ -1590,8 +1623,10 @@ namespace uxplay
             else if (digitizer)
             {
                 auto const [x, y] = digitizer_point(edge_orientation, edge_x, edge_y);
-                static_cast<void>(
-                    digitizer->send(digitizer_event(x, y, digitizer_event_end, digitizer_edge(edge_orientation))));
+                std::uint64_t const side =
+                    active_edge == command::edge_kind::left ? digitizer_left_edge(edge_orientation)
+                                                            : digitizer_edge(edge_orientation);
+                static_cast<void>(digitizer->send(digitizer_event(x, y, digitizer_event_end, side)));
             }
             edge_down = false;
             edge_on_screen = false;
@@ -1960,6 +1995,17 @@ namespace uxplay
     {
         command next;
         next.type = command::kind::edge_touch;
+        next.x = x;
+        next.y = y;
+        next.touching = touching;
+        impl->push(std::move(next));
+    }
+
+    void remote_control::left_edge_touch(std::uint16_t x, std::uint16_t y, bool touching)
+    {
+        command next;
+        next.type = command::kind::edge_touch;
+        next.edge = command::edge_kind::left;
         next.x = x;
         next.y = y;
         next.touching = touching;
