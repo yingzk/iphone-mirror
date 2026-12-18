@@ -1133,14 +1133,16 @@ namespace uxplay
             }
             return true;
         }
-        // Page Up / Page Down and Alt + arrow flick the screen instead of
-        // being sent as keys (few apps on a phone act on those keys)
+        // Page Up / Page Down, the Up / Down arrows (no modifier needed: a
+        // feed like Douyin's wants the vertical swipe, not a literal key few
+        // apps act on), and Alt + Left / Right flick the screen instead of
+        // being sent as keys.
         std::optional<swipe_action> flick;
-        if (key == VK_NEXT || (alt_down && key == VK_DOWN))
+        if (key == VK_NEXT || key == VK_DOWN)
         {
             flick = swipe_action::next_below;
         }
-        else if (key == VK_PRIOR || (alt_down && key == VK_UP))
+        else if (key == VK_PRIOR || key == VK_UP)
         {
             flick = swipe_action::previous_above;
         }

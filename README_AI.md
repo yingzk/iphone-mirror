@@ -1768,3 +1768,9 @@ inside the developer tunnel: it watches `com.apple.pasteboard.notify.changed`,
 pulls with `promiseSecondary` to avoid a rich-copy stall, pushes text and
 images with `SET`, and suppresses its own echoes by change id and a SHA-256
 window.
+
+1.13.47 (not verified with a phone): the Up and Down arrow keys flick the
+phone screen without a modifier, like Page Up / Page Down (Up = previous,
+Down = next; a feed such as Douyin's switches posts with a vertical swipe),
+instead of being sent to the phone as keys few apps act on. Alt + Left / Right
+still flick sideways, and the other arrow keys stay plain keys.
