@@ -683,16 +683,19 @@ input services are missing: install the Developer Disk Image (state
   connection per press). Edge gestures: the same `com.apple.coredevice.hid.indigo`
   service takes `IndigoDigitizerEvent` messages (`com.apple.coredevice.feature.remote.hid.digitizer`):
   `pointOne {x, y}` as doubles (fractions 0..1 of the screen), `eventType`
-  (0 start, 1 position, 2 end), `edge` (CGRectEdge order: 0 left, 1 top,
-  2 right, 3 bottom), `target` (0 main screen). A touch that names an edge is
-  a system edge gesture to iOS: only this path makes the bottom-edge swipe run
-  the phone's own Home / App Switcher transition; the raw touchscreen report
-  (surface 257) has no edge attribute, so iOS treats such a touch as an
-  ordinary touch inside the app (which is exactly what the back gesture needs,
-  since it is an app edge-pan rather than a system edge). `edge_touch()` is a
-  live finger on the bottom edge (the swipe up from the bottom of the picture)
-  and `app_switcher()` a timed swipe up from it held a moment; both fall back
-  to the touchscreen report when the phone offers no indigo service. Wheel
+  (0 start, 1 position, 2 end), `edge` (0 none, 1 top, 2 left, 3 bottom,
+  4 right — the values pymobiledevice3's `hid_service` uses), `target` (0
+  main screen). A touch that names an edge is a system edge gesture to iOS:
+  only this path makes the bottom-edge swipe run the phone's own Home / App
+  Switcher transition, and the left edge the back gesture (the right edge a
+  forward gesture); the raw touchscreen report (surface 257) has no edge
+  attribute, so iOS treats such a touch as an ordinary touch inside the app.
+  `edge_touch()` is a live finger on the bottom edge (the swipe up from the
+  bottom of the picture), `left_edge_touch()` a live finger on the left edge
+  (the swipe right from the left of the picture), and `app_switcher()` /
+  `back()` / `forward()` timed gestures on the digitizer; the live fingers
+  fall back to the touchscreen report when the phone offers no indigo
+  service. Wheel
   scrolling and the flicks are a fifth finger of the program's own whose
   position follows the clock, not the number of reports. The engine speaks in
   0..65535 across the picture as mirrored; `to_panel` turns that by the
@@ -1674,9 +1677,10 @@ panel's right (orientation 3) or left (4) side, and upside down its top (2).
 Now the position goes through `to_panel` (`digitizer_point`) and the edge is
 chosen by the way the phone is held (`digitizer_edge`: upright 3, upside down
 1, bottom on the right 2, bottom on the left 0), the orientation being fixed
-when the finger goes down. The edge numbers 0 left / 1 top / 2 right / 3 bottom
-are an inference from CGRectEdge order (only 3 was confirmed on a phone); if a
-sideways swipe still does nothing, the log line "finger on the bottom edge
+when the finger goes down. The edge numbers were an inference from
+CGRectEdge order (only 3 was confirmed on a phone) and were wrong for the
+left and right sides; they were corrected in 1.13.48 to 0 none / 1 top /
+2 left / 3 bottom / 4 right. The log line "finger on the bottom edge
 (digitizer, edge N, phone held ...)" shows which edge was sent.
 
 1.13.42 (not verified with a phone): the window has the phone's rounded corners.
@@ -1778,9 +1782,14 @@ instead of being sent to the phone as keys few apps act on. Alt + Left / Right
 still flick sideways, and the other arrow keys stay plain keys.
 
 1.13.48 (not verified with a phone): a press on the picture's left band (8% of
-its width, at least 24 dip) is the phone's back gesture. The back gesture is an
-app edge-pan, not a system digitizer edge, so the finger is an ordinary touch
-that goes down at the picture's left edge and follows the pointer right
-(1:1, so iOS runs its native interactive back transition under it); it goes
-down only once the pointer really drags, so a press that moved no more than
-5 dip is a tap where it was pressed.
+its width, at least 24 dip) is the phone's back gesture, sent as the phone's
+own left-edge gesture: a live `IndigoDigitizerEvent` finger goes down just
+inside the left edge (the digitizer's edge 2; the earlier attempt sent edge 0,
+which is none, because the left/right edge constants were wrong) and follows
+the pointer right 1:1, so iOS runs its native back transition under it; a
+press that moved no more than 5 dip is a tap where it was pressed. The edge
+constants are now 0 none / 1 top / 2 left / 3 bottom / 4 right (pymobiledevice3
+`hid_service`). The Left and Right arrow keys (no modifier) are the phone's
+back and forward gestures: a scripted digitizer edge pan, left-edge right for
+back and right-edge (edge 4) left for forward, falling back to a plain
+touchscreen pan when the phone has no digitizer service.

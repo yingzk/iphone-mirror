@@ -122,6 +122,10 @@ export namespace uxplay
         // follows the pointer while touching is true and lifts when false.
         // A phone without the digitizer service gets a plain touch instead.
         void edge_touch(std::uint16_t x, std::uint16_t y, bool touching);
+        // The same live finger on the phone's left edge, sent with the left
+        // edge: iOS takes it for its own back gesture, so the screen follows
+        // the finger and goes back when it is dragged far enough or lifted.
+        void left_edge_touch(std::uint16_t x, std::uint16_t y, bool touching);
         // Scrolls what is under (x, y) by (delta_x, delta_y), all in the units
         // of touch_point: a finger of its own drags that far and rests before
         // it lifts (the content follows it and stops there).
@@ -133,6 +137,9 @@ export namespace uxplay
         // picture drags right across about half the screen, rests a moment
         // and lifts (the way iOS goes back).
         void back();
+        // The phone's forward gesture: the mirror of back, from the right
+        // edge (browsers that take a right-edge swipe forward).
+        void forward();
         // The App Switcher: the phone's own bottom edge gesture (an
         // IndigoDigitizerEvent with the bottom edge): a finger goes up from the
         // bottom edge about a third of the screen, stays there a moment (the

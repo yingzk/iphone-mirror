@@ -89,7 +89,9 @@ export namespace uxplay
         next_below,     // Page Down, Alt+Down: the finger moves up
         previous_above, // Page Up, Alt+Up
         next_right,     // Alt+Right: the finger moves left
-        previous_left   // Alt+Left (from the left edge: back)
+        previous_left,  // Alt+Left (from the left edge: back)
+        back,           // Left arrow: the phone's back gesture (left edge)
+        forward         // Right arrow: the phone's forward gesture (right edge)
     };
 
     struct window_callbacks
@@ -120,6 +122,9 @@ export namespace uxplay
         // native transition (Home, or the App Switcher when held); same
         // positions as on_pointer
         std::function<void(pointer_action action, double x, double y)> on_edge_pointer;
+        // a live finger on the phone's left edge (the back gesture): the phone
+        // runs its own back transition under it, same positions as on_pointer
+        std::function<void(pointer_action action, double x, double y)> on_left_edge_pointer;
         // the wheel turned over the picture, in notches: vertical > 0 is away
         // from the user, horizontal > 0 to the right; fine: a precision
         // touchpad (deltas smaller than a notch), which scrolls as a held finger

@@ -34,12 +34,13 @@ namespace uxplay
         constexpr std::uint64_t digitizer_event_start = 0;
         constexpr std::uint64_t digitizer_event_position = 1;
         constexpr std::uint64_t digitizer_event_end = 2;
-        // the edges as the digitizer names them (CGRectEdge order), on the
-        // phone's own upright panel
-        constexpr std::uint64_t digitizer_edge_left = 0;
+        // the edges as the digitizer names them, on the phone's own upright
+        // panel (the values pymobiledevice3's hid_service uses; only the
+        // bottom one was confirmed here on a phone)
         constexpr std::uint64_t digitizer_edge_top = 1;
-        constexpr std::uint64_t digitizer_edge_right = 2;
+        constexpr std::uint64_t digitizer_edge_left = 2;
         constexpr std::uint64_t digitizer_edge_bottom = 3;
+        constexpr std::uint64_t digitizer_edge_right = 4;
         constexpr std::uint64_t digitizer_target_main_screen = 0;
         constexpr std::string_view orientation_service_name = "com.apple.springboardservices";
         constexpr std::string_view developer_mode_service_name = "com.apple.amfi.lockdown";
@@ -245,6 +246,7 @@ namespace uxplay
                 scroll,
                 swipe,
                 edge_back,
+                edge_forward,
                 app_switcher,
                 drag,
                 keys,
@@ -254,6 +256,14 @@ namespace uxplay
                 release_all // what waited was dropped: nothing may stay pressed
             };
 
+            // which edge of the picture an edge_touch is on (the panel's own
+            // edge is worked out when the phone is held)
+            enum class edge_kind
+            {
+                bottom,
+                left,
+            };
+
             kind type = kind::touch;
             std::array<touch_point, user_fingers> points{}; // touch
             std::size_t point_count = 0;
@@ -261,6 +271,7 @@ namespace uxplay
             std::uint16_t x = 0;        // edge_touch, scroll, swipe
             std::uint16_t y = 0;
             bool touching = false; // edge_touch
+            edge_kind edge = edge_kind::bottom; // edge_touch
             int delta_x = 0;
             int delta_y = 0;
             std::vector<std::uint8_t> usages; // keys
@@ -500,6 +511,42 @@ namespace uxplay
             }
         }
 
+        // The edge of the upright panel that is the left of what the phone
+        // shows (the back gesture starts there): the panel's left when
+        // upright, its right when upside down, its bottom or top when held
+        // sideways.
+        [[nodiscard]] std::uint64_t digitizer_left_edge(int orientation)
+        {
+            switch (orientation)
+            {
+            case 2:
+                return digitizer_edge_right;
+            case 3:
+                return digitizer_edge_bottom;
+            case 4:
+                return digitizer_edge_top;
+            default:
+                return digitizer_edge_left;
+            }
+        }
+
+        // The edge of the upright panel that is the right of what the phone
+        // shows (a forward gesture starts there, where a browser takes it).
+        [[nodiscard]] std::uint64_t digitizer_right_edge(int orientation)
+        {
+            switch (orientation)
+            {
+            case 2:
+                return digitizer_edge_left;
+            case 3:
+                return digitizer_edge_top;
+            case 4:
+                return digitizer_edge_bottom;
+            default:
+                return digitizer_edge_right;
+            }
+        }
+
         // the position (u, v) of the picture as fractions of the phone's upright panel
         [[nodiscard]] std::pair<double, double> digitizer_point(int orientation, int u, int v)
         {
@@ -612,6 +659,7 @@ namespace uxplay
         std::uint16_t edge_x = 0;
         std::uint16_t edge_y = 0;
         int edge_orientation = 1; // how the phone was held when the finger went down
+        command::edge_kind active_edge = command::edge_kind::bottom; // the edge that finger is on
         std::unique_ptr<byte_stream> orientation_service; // opened with the first question
         std::string phone_words;                          // "iPhone17,2 with iOS 27.2.1"
         bool stream_running = false;
@@ -653,7 +701,8 @@ namespace uxplay
                 return;
             }
             if (next.type == command::kind::edge_touch && next.touching && !queue.empty() &&
-                queue.back().type == command::kind::edge_touch && queue.back().touching)
+                queue.back().type == command::kind::edge_touch && queue.back().touching &&
+                queue.back().edge == next.edge)
             {
                 queue.back() = std::move(next); // the finger on the edge moved: only its newest place matters
                 return;
@@ -706,11 +755,14 @@ namespace uxplay
         remote_xpc_connection *digitizer_connection();
         [[nodiscard]] status send_edge_touch(command const &next);
         bool send_edge_switcher();
+        bool send_edge_back(bool forward);
+        [[nodiscard]] status send_plain_edge_pan(bool forward);
         [[nodiscard]] status send_gesture(command const &gesture, std::chrono::milliseconds travel,
                                           std::chrono::milliseconds rest);
         [[nodiscard]] status send_app_switcher();
         [[nodiscard]] status send_home_gesture();
         [[nodiscard]] status send_back();
+        [[nodiscard]] status send_forward();
         [[nodiscard]] status send_drag(command const &move);
         [[nodiscard]] status send_keys(std::span<std::uint8_t const> usages);
         [[nodiscard]] status send_tap(std::span<std::uint8_t const> usages);
@@ -1150,10 +1202,11 @@ namespace uxplay
         return digitizer.get();
     }
 
-    // The live finger on the phone's bottom edge: an IndigoDigitizerEvent
-    // carrying the bottom edge, so that iOS runs its own edge gesture under
-    // the pointer (Home, or the App Switcher when it is held).  A phone
-    // without the digitizer service gets the finger on the touch screen.
+    // The live finger on an edge of the picture: an IndigoDigitizerEvent
+    // carrying that edge (the bottom one for Home / the App Switcher, the
+    // left one for the back gesture), so that iOS runs its own edge gesture
+    // under the pointer.  A phone without the digitizer service gets the
+    // finger on the touch screen.
     status remote_control::state::send_edge_touch(command const &next)
     {
         if (!edge_down && !next.touching)
@@ -1168,13 +1221,16 @@ namespace uxplay
             // the whole gesture is judged by the way the phone was held when it began
             int const held = edge_down ? edge_orientation : orientation;
             auto const [x, y] = digitizer_point(held, next.x, next.y);
-            std::uint64_t const side = digitizer_edge(held);
+            std::uint64_t const side =
+                next.edge == command::edge_kind::left ? digitizer_left_edge(held) : digitizer_edge(held);
             if (status const sent = edge->send(digitizer_event(x, y, event_type, side)); sent)
             {
                 if (!edge_down)
                 {
                     edge_orientation = held;
-                    log::info("remote control: finger on the bottom edge (digitizer, edge {}, phone held {})", side,
+                    active_edge = next.edge;
+                    log::info("remote control: finger on the {} edge (digitizer, edge {}, phone held {})",
+                              next.edge == command::edge_kind::left ? "left" : "bottom", side,
                               orientation_words(held));
                 }
                 edge_down = next.touching;
@@ -1363,20 +1419,85 @@ namespace uxplay
         return finger_at(1.0, false);
     }
 
-    // The phone's back gesture: a finger just inside the left edge drags
-    // right across about half the screen, rests and lifts.  iOS takes a
-    // steady edge pan; a flick that starts on the very edge is not one.
-    status remote_control::state::send_back()
+    // The phone's back (or forward) gesture through the digitizer: a finger
+    // just inside the left edge drags right (back) or just inside the right
+    // edge drags left (forward), rests a moment and lifts.  false when the
+    // phone does not take digitizer events (the caller falls back).
+    bool remote_control::state::send_edge_back(bool forward)
     {
-        if (std::ranges::any_of(down, [](auto const &finger) { return finger.has_value(); }))
+        remote_xpc_connection *const edge = digitizer_connection();
+        if (!edge)
         {
-            return {}; // not while the user holds a finger down
+            return false;
         }
         int const held = orientation; // one answer for the whole gesture
-        int const start_u = static_cast<int>(std::lround(edge_back_start * full_scale));
+        std::uint64_t const side = forward ? digitizer_right_edge(held) : digitizer_left_edge(held);
+        double const from = forward ? 1.0 - edge_back_start : edge_back_start;
+        double const to = forward ? from - edge_back_fraction : from + edge_back_fraction;
         int const start_v = full_scale / 2;
-        int const end_u = std::clamp(start_u + static_cast<int>(std::lround(edge_back_fraction * full_scale)), 0,
-                                     full_scale);
+        auto const event_at = [&](double share, std::uint64_t event_type) -> status
+        {
+            int const u = static_cast<int>(std::lround((from + (to - from) * share) * full_scale));
+            auto const [x, y] = digitizer_point(held, u, start_v);
+            return edge->send(digitizer_event(x, y, event_type, side));
+        };
+        auto const began = std::chrono::steady_clock::now();
+        for (;;)
+        {
+            double const share = std::min(
+                1.0, std::chrono::duration<double>(std::chrono::steady_clock::now() - began) / edge_back_travel);
+            std::uint64_t const event_type = share <= 0.0 ? digitizer_event_start : digitizer_event_position;
+            if (status const sent = event_at(share, event_type); !sent)
+            {
+                log::warning("remote control: the back gesture did not reach the phone ({})", sent.error().describe());
+                digitizer.reset();
+                return false;
+            }
+            if (share >= 1.0)
+            {
+                break;
+            }
+            if (!pause(edge_back_step))
+            {
+                static_cast<void>(event_at(share, digitizer_event_end));
+                return true; // asked to stop: the finger lifts where it is
+            }
+        }
+        // held still at the end: the phone keeps seeing the finger down
+        auto const held_began = std::chrono::steady_clock::now();
+        while (std::chrono::steady_clock::now() - held_began < edge_back_hold)
+        {
+            if (!pause(edge_back_step))
+            {
+                static_cast<void>(event_at(1.0, digitizer_event_end));
+                return true;
+            }
+            if (status const sent = event_at(1.0, digitizer_event_position); !sent)
+            {
+                log::warning("remote control: the back gesture did not reach the phone ({})", sent.error().describe());
+                digitizer.reset();
+                return false;
+            }
+        }
+        if (status const sent = event_at(1.0, digitizer_event_end); !sent)
+        {
+            log::warning("remote control: the back gesture did not reach the phone ({})", sent.error().describe());
+            digitizer.reset();
+            return false;
+        }
+        return true;
+    }
+
+    // The same edge pan over the plain touch screen, for a phone without the
+    // digitizer service (it is an ordinary touch there, not a system edge).
+    status remote_control::state::send_plain_edge_pan(bool forward)
+    {
+        int const held = orientation; // one answer for the whole gesture
+        int const start_v = full_scale / 2;
+        int const start_u = static_cast<int>(std::lround((forward ? 1.0 - edge_back_start : edge_back_start) * full_scale));
+        int const end_u = std::clamp(
+            start_u + (forward ? -1 : 1) * static_cast<int>(std::lround(edge_back_fraction * full_scale)), 0,
+            full_scale);
         auto const finger_at = [&](double share, bool touching) -> status
         {
             auto const [x, y] = to_panel(held, start_u + static_cast<int>(std::lround((end_u - start_u) * share)),
@@ -1416,6 +1537,35 @@ namespace uxplay
             }
         }
         return finger_at(1.0, false);
+    }
+
+    // The phone's back gesture: a finger just inside the left edge drags
+    // right across about half the screen, rests and lifts.
+    status remote_control::state::send_back()
+    {
+        if (edge_down || std::ranges::any_of(down, [](auto const &finger) { return finger.has_value(); }))
+        {
+            return {}; // not while the user holds a finger down
+        }
+        if (send_edge_back(false))
+        {
+            return {};
+        }
+        return send_plain_edge_pan(false);
+    }
+
+    // The phone's forward gesture: the mirror of back from the right edge.
+    status remote_control::state::send_forward()
+    {
+        if (edge_down || std::ranges::any_of(down, [](auto const &finger) { return finger.has_value(); }))
+        {
+            return {}; // not while the user holds a finger down
+        }
+        if (send_edge_back(true))
+        {
+            return {};
+        }
+        return send_plain_edge_pan(true);
     }
 
     // A finger that stays down while the touchpad keeps sending movement; the
@@ -1590,8 +1740,10 @@ namespace uxplay
             else if (digitizer)
             {
                 auto const [x, y] = digitizer_point(edge_orientation, edge_x, edge_y);
-                static_cast<void>(
-                    digitizer->send(digitizer_event(x, y, digitizer_event_end, digitizer_edge(edge_orientation))));
+                std::uint64_t const side =
+                    active_edge == command::edge_kind::left ? digitizer_left_edge(edge_orientation)
+                                                            : digitizer_edge(edge_orientation);
+                static_cast<void>(digitizer->send(digitizer_event(x, y, digitizer_event_end, side)));
             }
             edge_down = false;
             edge_on_screen = false;
@@ -1617,6 +1769,8 @@ namespace uxplay
             return send_gesture(next, swipe_travel, std::chrono::milliseconds::zero());
         case command::kind::edge_back:
             return send_back();
+        case command::kind::edge_forward:
+            return send_forward();
         case command::kind::app_switcher:
             // the phone's own gesture: a finger on the bottom edge (the
             // digitizer's edge gesture) goes up and rests, so the phone runs
@@ -1949,6 +2103,13 @@ namespace uxplay
         impl->push(std::move(next));
     }
 
+    void remote_control::forward()
+    {
+        command next;
+        next.type = command::kind::edge_forward;
+        impl->push(std::move(next));
+    }
+
     void remote_control::app_switcher()
     {
         command next;
@@ -1960,6 +2121,17 @@ namespace uxplay
     {
         command next;
         next.type = command::kind::edge_touch;
+        next.x = x;
+        next.y = y;
+        next.touching = touching;
+        impl->push(std::move(next));
+    }
+
+    void remote_control::left_edge_touch(std::uint16_t x, std::uint16_t y, bool touching)
+    {
+        command next;
+        next.type = command::kind::edge_touch;
+        next.edge = command::edge_kind::left;
         next.x = x;
         next.y = y;
         next.touching = touching;
