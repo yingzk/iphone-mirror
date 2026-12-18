@@ -2457,6 +2457,16 @@ namespace uxplay
         {
             engine->control_swipe(action, x, y);
         };
+        window_events.on_back = [engine]
+        {
+            // the phone's own back gesture (a steady edge pan), the same
+            // Alt + Left at the left edge sends
+            std::scoped_lock lock{engine->control_mutex};
+            if (engine->control)
+            {
+                engine->control->back();
+            }
+        };
         window_events.on_home_button = [engine]
         {
             std::scoped_lock lock{engine->control_mutex};

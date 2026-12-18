@@ -1774,3 +1774,11 @@ phone screen without a modifier, like Page Up / Page Down (Up = previous,
 Down = next; a feed such as Douyin's switches posts with a vertical swipe),
 instead of being sent to the phone as keys few apps act on. Alt + Left / Right
 still flick sideways, and the other arrow keys stay plain keys.
+
+1.13.48 (not verified with a phone): a left-to-right drag that starts on the
+picture's left band (8% of its width, at least 24 dip) is the phone's back
+gesture, like Alt + Left at the left edge. Unlike the bottom band there is no
+live left-edge touch, so nothing is sent while the button is down: on release
+a drag of at least 12% of the picture's width to the right calls
+`control->back()` (the scripted edge pan); a press that moved no more than
+5 dip is a tap where it was pressed, and a shorter drag is dropped.
