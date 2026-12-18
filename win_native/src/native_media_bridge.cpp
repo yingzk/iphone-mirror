@@ -54,6 +54,7 @@ namespace
     constexpr std::wstring_view setting_crop_mode = L"crop_mode"; // 0 off, 1 automatic
     constexpr std::wstring_view setting_remote_control = L"remote_control"; // 0 off, 1 wanted
     constexpr std::wstring_view setting_remote_control_auto = L"remote_control_auto"; // 0 off, 1 on (default)
+    constexpr std::wstring_view setting_clipboard_sync = L"clipboard_sync"; // 0 off, 1 on (default)
     // next to the log file: what remote control keeps of the Developer Disk Image
     constexpr wchar_t developer_image_folder[] = L"developer_disk_image";
     constexpr std::wstring_view setting_ready_hint_shown = L"ready_hint_shown";
@@ -154,6 +155,8 @@ namespace
         std::atomic<int> mode{static_cast<int>(uxplay::performance_mode::balanced)};
         // mouse and keyboard operate the phone (persisted in HKCU)
         std::atomic<bool> remote_control{false};
+        // bidirectional clipboard sync with the phone (persisted in HKCU, default on)
+        std::atomic<bool> clipboard_sync{true};
         std::mutex display_mutex;
         std::optional<uxplay::display_mode_info> display; // guarded by display_mutex
         native_media_event_callback event_callback = nullptr;
@@ -522,6 +525,18 @@ namespace
             ready->set_remote_control(wanted);
         }
         uxplay::settings::store_number(setting_remote_control, wanted ? 1U : 0U);
+    }
+
+    // The user switched "shared clipboard" on or off (UI thread).
+    void apply_clipboard_sync(bool enabled)
+    {
+        bridge_state &state = bridge();
+        state.clipboard_sync.store(enabled);
+        if (uxplay::media_engine *const ready = state.engine.load(std::memory_order_acquire); ready != nullptr)
+        {
+            ready->set_clipboard_sync(enabled);
+        }
+        uxplay::settings::store_number(setting_clipboard_sync, enabled ? 1U : 0U);
     }
 
     // "Start with Windows" (UI thread)
@@ -1134,6 +1149,9 @@ namespace
             case uxplay::tray_command::toggle_remote_control:
                 apply_remote_control(!current.remote_control.load());
                 break;
+            case uxplay::tray_command::toggle_clipboard_sync:
+                apply_clipboard_sync(!current.clipboard_sync.load());
+                break;
             case uxplay::tray_command::toggle_autostart:
                 toggle_autostart();
                 break;
@@ -1318,6 +1336,8 @@ extern "C" int native_media_start(const native_media_settings *settings)
     state.remote_control.store(auto_control ||
                                uxplay::settings::stored_number(setting_remote_control).value_or(0U) == 1);
     engine_settings.remote_control = state.remote_control.load();
+    state.clipboard_sync.store(uxplay::settings::stored_number(setting_clipboard_sync).value_or(1) != 0);
+    engine_settings.clipboard_sync = state.clipboard_sync.load();
     if (!state.log_path.empty())
     {
         engine_settings.control_cache = std::filesystem::path{state.log_path}.parent_path() / developer_image_folder;

@@ -28,6 +28,7 @@ export module uxplay_remote_control;
 
 import std;
 import uxplay_status;
+import uxplay_pasteboard;
 
 export namespace uxplay
 {
@@ -87,6 +88,7 @@ export namespace uxplay
     {
     public:
         using status_callback = std::function<void(remote_control_status const &)>;
+        using clipboard_callback = std::function<void(pasteboard_content const &)>;
 
         // Starts connecting to the phone on the cable.  How that goes is
         // reported through on_status: "starting" (more than once, as the
@@ -96,8 +98,11 @@ export namespace uxplay
         // and is to be destroyed.
         // image_cache: the directory the Developer Disk Image is kept in once
         // it was fetched (empty: it is fetched whenever a phone needs it).
+        // on_clipboard: optional callback invoked from a background thread
+        // whenever text or an image is copied on the phone.
         [[nodiscard]] static outcome<std::unique_ptr<remote_control>> start(status_callback on_status,
-                                                                            std::filesystem::path image_cache);
+                                                                            std::filesystem::path image_cache,
+                                                                            clipboard_callback on_clipboard = {});
 
         // Ends the control session: nothing stays pressed on the phone, its
         // screen stream is stopped.  Nothing is reported from here on.  Waits
@@ -145,6 +150,11 @@ export namespace uxplay
         void press(phone_button button);
         // the mirrored picture changed shape: the phone may have been turned
         void picture_changed();
+
+        // Copies host text or an encoded image onto the phone's pasteboard
+        // (non-blocking; no-op when the pasteboard service is unavailable).
+        void set_clipboard_text(std::string utf8);
+        void set_clipboard_image(std::vector<std::uint8_t> bytes, std::string uti = "public.png");
 
     private:
         struct state;

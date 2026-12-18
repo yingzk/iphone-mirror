@@ -3478,6 +3478,20 @@ namespace uxplay
               L"ожениям, поэтому iPhone не может подключиться к MirrorDock. Откройте «Безопасность Windows» > «Б"
               L"рандмауэр и защита сети», выберите используемую сеть и отключите параметр «Блокировать все входя"
               L"щие подключения»."}},
+            {ui_text::clipboard_sync,
+             {L"共享剪貼簿", L"共享剪贴板", L"Shared clipboard", L"クリップボードを共有", L"클립보드 공유",
+              L"Portapapeles compartido", L"Geteilte Zwischenablage", L"Presse-papiers partagé",
+              L"Bảng nhớ tạm dùng chung", L"คลิปบอร์ดที่แชร์", L"Общий буфер обмена"}},
+            {ui_text::clipboard_from_phone,
+             {L"已從 iPhone 複製", L"已从 iPhone 复制", L"Copied from iPhone", L"iPhone からコピーしました",
+              L"iPhone에서 복사됨", L"Copiado desde el iPhone", L"Vom iPhone kopiert",
+              L"Copié depuis l’iPhone", L"Đã sao chép từ iPhone", L"คัดลอกจาก iPhone แล้ว",
+              L"Скопировано с iPhone"}},
+            {ui_text::clipboard_to_phone,
+             {L"已複製到 iPhone", L"已复制到 iPhone", L"Copied to iPhone", L"iPhone にコピーしました",
+              L"iPhone으로 복사됨", L"Copiado al iPhone", L"Auf das iPhone kopiert",
+              L"Copié vers l’iPhone", L"Đã sao chép sang iPhone", L"คัดลอกไปยัง iPhone แล้ว",
+              L"Скопировано на iPhone"}},
         }};
 
         consteval bool text_table_is_complete()

@@ -65,6 +65,7 @@ export namespace uxplay
         crop_automatic, // cut black bars off automatically
         crop_select,    // frame the part to show with the mouse; handled by the window itself
         toggle_remote_control, // operate the phone with mouse and keyboard on / off
+        toggle_clipboard_sync, // bidirectional clipboard sharing with the phone on / off
         save_screenshot,  // the picture as it is shown: to a file and to the clipboard (key F9)
         toggle_autostart, // start with Windows
         open_log,
@@ -143,6 +144,8 @@ export namespace uxplay
         std::function<void(std::vector<std::wstring> const &paths)> on_files_dropped;
         // a drag with files is over the picture; false: it left or was dropped
         std::function<void(bool over)> on_drag_over;
+        // Windows clipboard changed (WM_CLIPBOARDUPDATE); sequence is GetClipboardSequenceNumber()
+        std::function<void(std::uint32_t sequence)> on_clipboard_changed;
     };
 
     // name of the window message a second start posts to the running instance
@@ -177,6 +180,11 @@ export namespace uxplay
         // Shows the window sized for a video of the given dimensions (or
         // adapts the aspect ratio when already visible and not fullscreen).
         void show_for_video(int video_width, int video_height);
+        // Opens (or brings to front) the standby waiting-for-connection window.
+        void show_waiting();
+        // The active video stream ended: if the window is still open, switch
+        // back to the standby waiting screen; if already closed, stay hidden.
+        void video_stopped();
         void hide();
         void set_title(std::wstring title);
         void toggle_fullscreen();
@@ -203,6 +211,8 @@ export namespace uxplay
         // wanted: the menu item is ticked; ready: input on the picture goes to
         // the phone (on_pointer, on_wheel, on_keys) instead of the window
         void set_remote_control(bool wanted, bool ready);
+        // menu item ticked: bidirectional clipboard sharing with the phone
+        void set_clipboard_sync(bool enabled);
         void set_autostart(bool enabled);
         void set_log_available(bool available);
         // false while no new picture arrives: a kept last frame does not keep

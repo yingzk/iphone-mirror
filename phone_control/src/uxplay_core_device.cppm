@@ -10,6 +10,7 @@ export module uxplay_core_device;
 
 import std;
 import uxplay_status;
+import uxplay_byte_stream;
 import uxplay_remote_xpc;
 import uxplay_device_tunnel;
 
@@ -37,6 +38,8 @@ export namespace uxplay
         [[nodiscard]] bool offers(std::string_view service) const;
         // a RemoteXPC connection to one of the services
         [[nodiscard]] outcome<std::unique_ptr<remote_xpc_connection>> connect(std::string_view service);
+        // a raw TCP stream inside the tunnel to one of the services (for lockdown shims)
+        [[nodiscard]] outcome<std::unique_ptr<byte_stream>> connect_raw(std::string_view service);
 
     private:
         struct state;

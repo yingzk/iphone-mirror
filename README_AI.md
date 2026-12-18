@@ -228,6 +228,7 @@ Engine modules (`win_native/src`, C++26 named modules, `import std;`):
 | `uxplay_system_repair` | carries out a `report_action`: a firewall rule (`netsh`) or Apple's service (`sc`) through `uxplay_elevation`, or the page of Windows' Settings where the matter is settled |
 | `uxplay_elevation` | starts one of Windows' own tools with administrator rights behind the consent prompt (`ShellExecuteExW`, "runas") and waits for its exit code; no code of the program runs elevated. Used by the USB link's adapter switch and by the repairs |
 | `uxplay_screenshot` | writes a picture as a PNG file (WIC) into `Pictures\MirrorDock` and puts it on the clipboard (a bitmap, and PNG for the programs that know it) |
+| `uxplay_clipboard` | reads and writes shareable Windows clipboard content (UTF-8 text with line-ending conversion, PNG/DIB images via WIC; respects `ExcludeClipboardContentFromMonitorProcessing`) for bidirectional clipboard sharing with the phone |
 | `uxplay_about_window` | the About window: a window and a thread of its own, four pages (since 1.13 including the iPhone companion's instructions) drawn with Direct2D/DirectWrite (software rasterizer), light or dark as Windows is set, per-monitor DPI, scrolling, mouse and keyboard; it shows what it is handed (since 1.12 also how an update goes) and reports what the user wants (also a repair of a row, "Update now", "Restart now") |
 | `native_media_bridge.cpp` | C API (`win_native/include/native_media.h`) used by `uxplay.cpp` |
 
@@ -395,27 +396,49 @@ Engine modules (`win_native/src`, C++26 named modules, `import std;`):
   when the head changes; the queue lock is never held across a draw or
   Present. Process priority (above normal) and the power-throttling opt-out
   apply only while a stream is shown (`system_tuning::set_session_active`).
-* **Window placement:** the window is the picture alone - no title bar and no
-  rows kept free below it; the bottom bar is a strip that hangs just below the
-  window (an overlay window of its own) and is there only while the pointer is
-  at the picture's bottom edge or on the bar, so nothing black is left behind
-  when it is not shown; it goes away at once when a press starts on the picture
-  or a swipe up from the bottom begins (`dismiss`), and is hidden during the
-  modal move loop (see below). A portrait stream opens at 0.9 of the work-area height,
-  a landscape one at 0.5 of the work-area width (not below 960 DIP, never
-  above 0.95 of the work area; the work area keeps room for the bar below the
-  window). `WM_SIZING` keeps the stream's aspect ratio; the size the user
-  leaves (as a fraction of the work area) and the window centre are remembered
-  per orientation (`window_landscape_permille`, `window_portrait_permille`,
-  `window_center_x/y`) and reused on rotation and on the next start. A rotation
-  while fullscreen or maximized is applied when that state is left. The
-  window's bottom edge to resize from is the bottom bar (the picture's bottom
-  edge is the phone's); in a maximized window the bar lies over the window's
-  bottom edge. While the user drags or resizes the window (the modal move
-  loop) the dimming layer stays hidden (`update_dim`) and the bottom bar is
-  hidden and not moved on every `WM_MOVE`, so moving the window by the bar or by
-  its edges does not carry a full-window layered update on every step; the bar
-  comes back under the pointer when the drag ends on it.
+* **Window placement:** the window is the picture alone (edge-to-edge video
+  with anti-aliased rounded corners via `ps_corner` in `video_present.hlsl`,
+  with no permanent border when idle) - no permanent title bar and no rows kept
+  free inside it; like macOS iPhone Mirroring, a hover white frosted-glass outer
+  shell (`top_bar`, an unowned Windows 11 light-mode Acrylic popup with
+  `WS_EX_LAYERED`/`LWA_ALPHA` smooth fade-in/fade-out sitting directly behind
+  the rounded iPhone window) extends 34 DIP above the screen and 10 DIP around
+  the phone's left, right and bottom edges with a crisp 1-pixel neutral-gray
+  border hugging the phone's exact rounded contour (visible only while the outer
+  shell is shown, so all four curved corners and the outer rim shine through in
+  white frosted glass and remain clearly separated from white phone screens;
+  macOS traffic-light Close/Minimize and disabled Zoom sit on the left and Home
+  on the right). The shell fades in while the pointer is on the outer border,
+  any of the four rounded corners, the top title strip, or the shell itself,
+  stays visible indefinitely while the pointer rests there or while the window
+  is being dragged/resized (tracking `WM_WINDOWPOSCHANGED` live), and fades back
+  out smoothly when the pointer leaves or a press starts on the picture
+  (`dismiss`). Ctrl+ / Ctrl- / Ctrl+0 step Larger / Smaller / Default size like
+  macOS iPhone Mirroring. A portrait stream opens at 0.9 of the
+  work-area height, a landscape one at 0.5 of the work-area width (not below
+  960 DIP, never above 0.95 of the work area; the work area keeps room for the
+  frosted shell above and around the window). `WM_SIZING` keeps the stream's
+  aspect ratio; the size the user leaves (as a fraction of the work area) and
+  the window centre are remembered per orientation
+  (`window_landscape_permille`, `window_portrait_permille`, `window_center_x/y`)
+  and reused on rotation and on the next start. A rotation while fullscreen or
+  maximized is applied when that state is left. Dragging anywhere along the
+  frosted border (top bar, left/right/bottom rim, or the four curved corners)
+  moves the window, while only the outermost 3.5 DIP perimeter edge/corners of
+  the frosted shell resize it (transparent corners outside the phone curve
+  return `HTTRANSPARENT` while the shell is visible, and the entire phone screen
+  stays `HTCLIENT` for touch and swipe gestures); in a maximized window (or at
+  the monitor's top edge) only the top title strip lies in front of the window's
+  top edge. While the user
+  drags or resizes the window (the modal move loop) the dimming layer stays
+  hidden (`update_dim`), while the frosted shell stays visible and moves/resizes
+  live with the window. Before an iPhone connects (and when mirroring stops from
+  the phone while the window is open, or when reopening from the tray icon /
+  second launch), a click-through layered standby screen (`standby_overlay`,
+  Direct2D software rasterizer) displays a rounded translucent portrait phone
+  card with a Dynamic Island iPhone icon, localized "Waiting for connection"
+  prompt and a Settings button; closing the waiting window hides it to the
+  notification area while keeping the AirPlay receiver running.
 * **System side effects:** UxPlay changes the PC only through two opt-in,
   UAC-confirmed actions on the iPhone's network adapter — the cellular-data
   guard (netsh) and re-enabling a disabled adapter (pnputil); see the USB
@@ -627,6 +650,7 @@ depends on the engine):
 | `uxplay_house_arrest` | (1.13) `com.apple.mobile.house_arrest` (`VendDocuments`) and the AFC protocol inside it: directories, write, read, remove, list |
 | `uxplay_app_service` | (1.13) whether an app is installed (`com.apple.mobile.installation_proxy`) and starting it (`com.apple.coredevice.appservice` in the tunnel) |
 | `uxplay_text_channel` | (1.13) text to the MirrorDock keyboard extension on the phone: usbmux TCP connection to port 47321, length-prefixed frames |
+| `uxplay_pasteboard` | bidirectional clipboard bridge with the phone over `com.apple.coredevice.pasteboardservice` and `com.apple.mobile.notification_proxy.remote` (`.shim.remote` fallback) inside the developer tunnel: watches `com.apple.pasteboard.notify.changed`, pulls with `promiseSecondary` (avoiding rich-copy stalls), pushes text/images with `SET`, and suppresses echoes by change id and SHA-256 window |
 
 **Session** (`remote_control::state::connect`, worker thread): usbmuxd lists
 the phone on the cable → lockdown session (TLS) → iOS version (below 27:
@@ -1711,3 +1735,36 @@ the phone ratio as before. Both the presenter's anti-aliased mask and the dim
 layer's window region use it; a model change re-reports the client size
 (`message_device_model`) so the shape changes at once. The iPad ratio is an
 approximation (18 pt on 834 pt), not measured.
+
+1.13.46 (not verified with a phone): the bottom bar is gone, replaced by a
+hover frosted-glass outer shell like macOS iPhone Mirroring, and a standby
+screen while no phone is connected. `uxplay_video_overlay.cpp` grew a
+`top_bar`: an unowned Windows 11 light-mode Acrylic popup (`WS_EX_LAYERED`,
+`LWA_ALPHA` fade in/out) sitting behind the rounded phone window, 34 DIP
+above the screen and 10 DIP around its left, right and bottom edges, with a
+1-pixel neutral-gray border hugging the phone's exact rounded contour and
+macOS-style traffic lights (Close, Minimize, a disabled Zoom) on the left and
+Home on the right. It fades in while the pointer is on the border, a corner
+or the title strip, stays shown while the window is dragged or resized
+(tracking `WM_WINDOWPOSCHANGED`), and fades out on leaving or on a press on
+the picture (`dismiss`); only the outermost 3.5 DIP of the shell resizes the
+window (corners outside the phone's curve return `HTTRANSPARENT` while it is
+shown), dragging it anywhere else moves the window, and in a maximized
+window only the top strip lies in front of the window's top edge. Ctrl+ /
+Ctrl- / Ctrl+0 step the window Larger / Smaller / Default size, as in macOS
+iPhone Mirroring. Before a phone connects, after mirroring stops from the
+phone while the window stays open, or on reopening from the tray icon or a
+second launch, a click-through `standby_overlay` (Direct2D software
+rasterizer) shows a rounded translucent phone card with a Dynamic Island
+icon, a localized "Waiting for connection" prompt and a Settings button;
+closing it hides the window to the tray and leaves the AirPlay receiver
+running. Separately, the Windows clipboard and the phone's pasteboard now
+sync both ways: the new `uxplay_clipboard` module reads and writes shareable
+clipboard content (UTF-8 text with line-ending conversion, PNG/DIB images
+through WIC, respecting `ExcludeClipboardContentFromMonitorProcessing`), and
+`uxplay_pasteboard` carries it to and from the phone over
+`com.apple.coredevice.pasteboardservice` and the remote notification proxy
+inside the developer tunnel: it watches `com.apple.pasteboard.notify.changed`,
+pulls with `promiseSecondary` to avoid a rich-copy stall, pushes text and
+images with `SET`, and suppresses its own echoes by change id and a SHA-256
+window.

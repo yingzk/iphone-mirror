@@ -198,6 +198,7 @@ target_sources( uxplay_native
       src/uxplay_usb_link.cppm
       src/uxplay_elevation.cppm
       src/uxplay_screenshot.cppm
+      src/uxplay_clipboard.cppm
       src/uxplay_zip_archive.cppm
       src/uxplay_release_signature.cppm
       src/uxplay_update_check.cppm
@@ -225,6 +226,7 @@ target_sources( uxplay_native
     src/uxplay_usb_link.cpp
     src/uxplay_elevation.cpp
     src/uxplay_screenshot.cpp
+    src/uxplay_clipboard.cpp
     src/uxplay_zip_archive.cpp
     src/uxplay_release_signature.cpp
     src/uxplay_update_check.cpp
@@ -281,8 +283,13 @@ if ( UXPLAY_NATIVE_TESTS )
   set_target_properties( property_list_tests PROPERTIES CXX_MODULE_STD ON CXX_EXTENSIONS OFF )
   add_test( NAME property_list_tests COMMAND property_list_tests )
 
+  add_executable( pasteboard_tests tests/pasteboard_tests.cpp )
+  target_link_libraries( pasteboard_tests PRIVATE uxplay_native )
+  set_target_properties( pasteboard_tests PROPERTIES CXX_MODULE_STD ON CXX_EXTENSIONS OFF )
+  add_test( NAME pasteboard_tests COMMAND pasteboard_tests )
+
   foreach( test_source tests/engine_smoke_test.cpp tests/usb_link_tests.cpp tests/ui_text_tests.cpp
-                      tests/property_list_tests.cpp )
+                      tests/property_list_tests.cpp tests/pasteboard_tests.cpp )
     set_property( SOURCE ${test_source} APPEND PROPERTY COMPILE_OPTIONS
       -Wall -Wextra -Wpedantic -Wshadow -Wold-style-cast -Werror )
   endforeach()

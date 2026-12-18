@@ -69,6 +69,12 @@ namespace uxplay
         constexpr UINT message_remote_control = WM_APP + 14;
         constexpr UINT message_notice = WM_APP + 15;
         constexpr UINT message_device_model = WM_APP + 16;
+        constexpr UINT message_show_waiting = WM_APP + 17;
+        constexpr UINT message_video_stopped = WM_APP + 18;
+        // Portrait iPhone aspect ratio used for the waiting-for-connection window
+        // before any video stream has reported its own dimensions.
+        constexpr int standby_video_width = 440;
+        constexpr int standby_video_height = 956;
         // answer to the second-launch message of an instance with our name
         constexpr LRESULT second_launch_answer = 1;
 
@@ -123,6 +129,7 @@ namespace uxplay
             menu_crop_automatic,
             menu_crop_select,
             menu_remote_control,
+            menu_clipboard_sync,
             menu_screenshot,
             menu_autostart,
             menu_open_log,
@@ -445,6 +452,7 @@ namespace uxplay
     struct video_window::state
     {
         window_callbacks callbacks;
+        std::wstring receiver_name;
         std::wstring pending_title;
         std::wstring status_text = L"" UXPLAY_PRODUCT_NAME;
         std::wstring notify_title;
@@ -453,7 +461,7 @@ namespace uxplay
         std::optional<tray_command> balloon_action; // UI thread only
         std::wstring notice_text;                   // the line to show on the picture (notice)
         std::wstring usb_link_text{ui_string(ui_text::usb_checking)};
-        std::mutex text_mutex;
+        mutable std::mutex text_mutex;
         HWND window = nullptr;
         HDEVNOTIFY device_notification = nullptr;
         std::thread ui_thread;
@@ -472,12 +480,15 @@ namespace uxplay
         // remote control: chosen in the menu / input goes to the phone
         std::atomic<bool> control_wanted{false};
         std::atomic<bool> control_ready{false};
+        std::atomic<bool> clipboard_sync{true};
+        bool clipboard_listener_added = false; // UI thread only
         std::wstring stream_transport; // guarded by text_mutex
         std::wstring stream_detail;    // guarded by text_mutex
         std::wstring device_model;     // guarded by text_mutex: AirPlay client model ("iPhone18,1")
-        std::unique_ptr<video_overlay> overlay; // UI thread only: the fading bar in full screen
-        std::unique_ptr<video_overlay> nav_bar; // UI thread only: the bar below the picture
-        IDropTarget *drop = nullptr;            // UI thread only (OLE keeps it until RevokeDragDrop)
+        std::unique_ptr<video_overlay> overlay;   // UI thread only: the fading bar in full screen
+        std::unique_ptr<video_overlay> top_bar;   // UI thread only: hover title bar above the picture
+        std::unique_ptr<standby_overlay> standby; // UI thread only: waiting-for-connection screen
+        IDropTarget *drop = nullptr;              // UI thread only (OLE keeps it until RevokeDragDrop)
         bool ole_initialized = false;
         // a translucent dark window over the picture while the phone is
         // controlled and another window has the keys (UI thread only)
@@ -486,6 +497,10 @@ namespace uxplay
         POINT last_pointer{LONG_MIN, LONG_MIN};
         bool fullscreen_wanted = false; // "-fs", then whatever the user last chose
         bool shown_once = false;
+        bool has_video = false;              // UI thread only: true while showing AirPlay video
+        bool standby_button_hovered = false; // UI thread only: waiting-screen action pill
+        bool standby_button_pressed = false;
+        bool internal_show = false;          // guards WM_SHOWWINDOW from external callers
         bool cursor_hidden = false;
         bool tray_wanted = false;
         bool tray_added = false;
@@ -505,6 +520,7 @@ namespace uxplay
         bool resized_by_user = false;             // a WM_SIZING drag is in progress
         bool size_move_loop = false;              // the user is moving or sizing the window (modal loop)
         bool owner_mouse_tracked = false;         // TME_LEAVE is armed on the window itself
+        bool owner_nc_mouse_tracked = false;      // TME_LEAVE | TME_NONCLIENT is armed on the border
         // UI thread only: framing a crop by hand
         bool framing = false;      // armed: the next drag frames the part to show
         bool framing_drag = false; // the button is down
@@ -561,6 +577,9 @@ namespace uxplay
         void leave_fullscreen();
         void set_fullscreen(bool enable);
         void place_for_video(bool keep_center);
+        void step_window_size(int direction); // -1 smaller, 0 default, +1 larger (Ctrl - / 0 / +)
+        [[nodiscard]] bool cursor_on_top_bar() const;
+        [[nodiscard]] bool point_on_hover_border(POINT client_pt) const;
         void constrain_to_video_aspect(WPARAM edge, RECT &outer) const;
         void remember_placement(bool size_changed);
         void load_window_memory();
@@ -572,6 +591,8 @@ namespace uxplay
         void remove_tray_icon();
         void show_tray_menu();
         void tray(tray_command command);
+        void refresh_standby();
+        void show_waiting_window();
         void refresh_overlay();
         void on_overlay_command(overlay_command command);
         LRESULT handle(UINT message, WPARAM wparam, LPARAM lparam);
@@ -729,7 +750,7 @@ namespace uxplay
     // Input on the picture goes to the phone.
     bool video_window::state::controlling() const
     {
-        return control_ready.load() && !framing && is_visible.load();
+        return has_video && control_ready.load() && !framing && is_visible.load();
     }
 
     // The window moved, resized, changed DPI or full screen: the bars follow.
@@ -739,9 +760,13 @@ namespace uxplay
         {
             overlay->owner_changed();
         }
-        if (nav_bar)
+        if (top_bar)
         {
-            nav_bar->owner_changed();
+            top_bar->owner_changed();
+        }
+        if (standby)
+        {
+            standby->owner_changed();
         }
     }
 
@@ -805,9 +830,9 @@ namespace uxplay
         swipe_moved = false;
         swipe_from = client;
         pointer_pressed = true;
-        if (nav_bar)
+        if (top_bar)
         {
-            nav_bar->dismiss(); // the bar is not part of a swipe from the bottom
+            top_bar->dismiss(); // the bar is not part of a swipe from the bottom
         }
         // the middle of the picture's last row of pixels
         pointer_position = {position->first, (height - 0.5) / height};
@@ -1088,6 +1113,26 @@ namespace uxplay
             }
             return true;
         }
+        // Ctrl + '=' / '-' / '0' (Command + / - / 0 in macOS iPhone Mirroring):
+        // Larger, Smaller, Default window size.
+        if ((GetKeyState(VK_CONTROL) < 0) &&
+            (key == VK_OEM_PLUS || key == VK_ADD || key == VK_OEM_MINUS || key == VK_SUBTRACT || key == '0' ||
+             key == VK_NUMPAD0))
+        {
+            if (pressed && (details & (1 << 30)) == 0)
+            {
+                if (!held_keys.empty())
+                {
+                    held_keys.clear();
+                    send_held();
+                }
+                int const dir = (key == VK_OEM_PLUS || key == VK_ADD)       ? 1
+                                : (key == VK_OEM_MINUS || key == VK_SUBTRACT) ? -1
+                                                                              : 0;
+                step_window_size(dir);
+            }
+            return true;
+        }
         // Page Up / Page Down and Alt + arrow flick the screen instead of
         // being sent as keys (few apps on a phone act on those keys)
         std::optional<swipe_action> flick;
@@ -1336,15 +1381,17 @@ namespace uxplay
         for (int attempt = 0; attempt < 2; ++attempt)
         {
             UINT const dpi = GetDpiForWindow(window);
-            // the bottom bar hangs below the window: the work area keeps room
-            // for it under the picture
+            // the hover frosted shell wraps above (bars) and around left, right
+            // and bottom (pad): keep room for it inside the monitor work area
             int const bars = MulDiv(chrome_bar_height_dip, static_cast<int>(dpi), 96);
-            double const picture_height_limit = std::max(work_height - bars, 1.0);
+            int const pad = MulDiv(chrome_frame_pad_dip, static_cast<int>(dpi), 96);
+            double const picture_width_limit = std::max(work_width - 2.0 * pad, 1.0);
+            double const picture_height_limit = std::max(work_height - bars - pad, 1.0);
             double scale = 0.0;
             if (landscape)
             {
                 double const fraction = landscape_fraction.value_or(landscape_width_fraction);
-                double target_width = work_width * fraction;
+                double target_width = picture_width_limit * fraction;
                 if (!landscape_fraction)
                 {
                     target_width = std::max(target_width, landscape_minimum_width * dpi / 96.0);
@@ -1355,7 +1402,7 @@ namespace uxplay
             {
                 scale = picture_height_limit * portrait_fraction.value_or(portrait_height_fraction) / video_height;
             }
-            scale = std::min({scale, work_width * largest_fraction / video_width,
+            scale = std::min({scale, picture_width_limit * largest_fraction / video_width,
                               picture_height_limit * largest_fraction / video_height});
             RECT client{0, 0, static_cast<LONG>(std::lround(video_width * scale)),
                         static_cast<LONG>(std::lround(video_height * scale))};
@@ -1365,12 +1412,12 @@ namespace uxplay
             }
             int const outer_width = client.right - client.left;
             int const outer_height = client.bottom - client.top;
-            int const left =
-                std::clamp(static_cast<int>(center.x) - outer_width / 2, static_cast<int>(work.left),
-                           std::max(static_cast<int>(work.left), static_cast<int>(work.right) - outer_width));
-            int const top = std::clamp(static_cast<int>(center.y) - outer_height / 2, static_cast<int>(work.top),
-                                       std::max(static_cast<int>(work.top),
-                                                static_cast<int>(work.bottom) - outer_height - bars));
+            int const min_left = static_cast<int>(work.left) + pad;
+            int const max_left = std::max(min_left, static_cast<int>(work.right) - outer_width - pad);
+            int const left = std::clamp(static_cast<int>(center.x) - outer_width / 2, min_left, max_left);
+            int const min_top = static_cast<int>(work.top) + bars;
+            int const max_top = std::max(min_top, static_cast<int>(work.bottom) - outer_height - pad);
+            int const top = std::clamp(static_cast<int>(center.y) - outer_height / 2, min_top, max_top);
             SetWindowPos(window, nullptr, left, top, outer_width, outer_height, SWP_NOZORDER | SWP_NOACTIVATE);
             if (GetDpiForWindow(window) == dpi)
             {
@@ -1378,6 +1425,127 @@ namespace uxplay
             }
         }
         placing = false;
+    }
+
+    // macOS iPhone Mirroring size shortcuts: Ctrl+ (Larger), Ctrl- (Smaller), Ctrl+0 (Default).
+    void video_window::state::step_window_size(int direction)
+    {
+        if (is_fullscreen.load() || IsZoomed(window) != FALSE || IsIconic(window) != FALSE || video_width <= 0 ||
+            video_height <= 0)
+        {
+            return;
+        }
+        constexpr double step = 0.08;
+        if (video_width > video_height)
+        {
+            if (direction == 0)
+            {
+                landscape_fraction.reset();
+            }
+            else
+            {
+                double const current = landscape_fraction.value_or(landscape_width_fraction);
+                landscape_fraction = std::clamp(current + direction * step, smallest_fraction, largest_fraction);
+            }
+        }
+        else
+        {
+            if (direction == 0)
+            {
+                portrait_fraction.reset();
+            }
+            else
+            {
+                double const current = portrait_fraction.value_or(portrait_height_fraction);
+                portrait_fraction = std::clamp(current + direction * step, smallest_fraction, largest_fraction);
+            }
+        }
+        place_for_video(true);
+        remember_placement(true);
+        owner_changed_overlays();
+        update_dim();
+    }
+
+    // Whether a client point lies on the window's hover border (top title strip,
+    // outer bezel margin, or outside the iPhone's four rounded corners).
+    bool video_window::state::point_on_hover_border(POINT client_pt) const
+    {
+        RECT client{};
+        GetClientRect(window, &client);
+        if (client_pt.x < 0 || client_pt.x >= client.right || client_pt.y < 0 || client_pt.y >= client.bottom)
+        {
+            return false;
+        }
+        int const dpi = static_cast<int>(GetDpiForWindow(window));
+        int const top_band = MulDiv(chrome_bar_height_dip, dpi, 96);
+        int const side_band = std::max(6, MulDiv(8, dpi, 96));
+        if (client_pt.y < top_band || client_pt.x < side_band || client_pt.x >= client.right - side_band ||
+            client_pt.y >= client.bottom - side_band)
+        {
+            return true;
+        }
+        // Check if inside one of the four rounded corner triangles (outside the phone curve).
+        bool const rounded = !is_fullscreen.load() && IsZoomed(window) == FALSE;
+        if (rounded)
+        {
+            std::wstring model;
+            {
+                std::scoped_lock lock{text_mutex};
+                model = device_model;
+            }
+            double const ratio = device_corner_ratio(model);
+            double const radius = std::min(client.right, client.bottom) * ratio;
+            if (radius > 1.0)
+            {
+                double const half_w = client.right * 0.5;
+                double const half_h = client.bottom * 0.5;
+                double const dx = std::max(std::abs(client_pt.x + 0.5 - half_w) - (half_w - radius), 0.0);
+                double const dy = std::max(std::abs(client_pt.y + 0.5 - half_h) - (half_h - radius), 0.0);
+                if (dx * dx + dy * dy >= (radius - 2.0) * (radius - 2.0))
+                {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    // Whether the screen pointer currently lies over the hover frosted outer
+    // shell (the top title bar or the frosted border around all four sides).
+    bool video_window::state::cursor_on_top_bar() const
+    {
+        POINT cursor{};
+        GetCursorPos(&cursor);
+        POINT origin{0, 0};
+        ClientToScreen(window, &origin);
+        RECT client{};
+        GetClientRect(window, &client);
+        int const dpi = static_cast<int>(GetDpiForWindow(window));
+        int const bar = MulDiv(chrome_bar_height_dip, dpi, 96);
+        int const pad = MulDiv(chrome_frame_pad_dip, dpi, 96);
+        MONITORINFO info{};
+        info.cbSize = sizeof(info);
+        bool const have_monitor = GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &info) != FALSE;
+        bool const strip_only = IsZoomed(window) != FALSE || (have_monitor && origin.y - bar < info.rcMonitor.top);
+        if (strip_only)
+        {
+            int const top = have_monitor ? std::max(origin.y, info.rcMonitor.top) : origin.y;
+            return cursor.x >= origin.x && cursor.x < origin.x + client.right && cursor.y >= top &&
+                   cursor.y < top + bar;
+        }
+        bool const in_outer = cursor.x >= origin.x - pad && cursor.x < origin.x + client.right + pad &&
+                              cursor.y >= origin.y - bar && cursor.y < origin.y + client.bottom + pad;
+        if (!in_outer)
+        {
+            return false;
+        }
+        bool const in_owner = cursor.x >= origin.x && cursor.x < origin.x + client.right && cursor.y >= origin.y &&
+                              cursor.y < origin.y + client.bottom;
+        if (!in_owner)
+        {
+            return true; // on the frosted top bar or outer left/right/bottom frosted frame
+        }
+        return point_on_hover_border(POINT{cursor.x - origin.x, cursor.y - origin.y});
     }
 
     // WM_SIZING: the client area keeps the video's aspect ratio, so the
@@ -1491,10 +1659,11 @@ namespace uxplay
         }
         else
         {
-            // the work area keeps room for the bar below the window (the same
-            // share place_for_video takes of it)
+            // the work area keeps room for the top bar and bottom frosted rim
+            // (the same share place_for_video takes of it)
             double const picture_height = std::max(1.0 * (client.bottom - client.top), 1.0);
-            double const picture_height_limit = std::max(work_height - 1.0 * chrome_bar_pixels(window), 1.0);
+            int const pad = MulDiv(chrome_frame_pad_dip, static_cast<int>(GetDpiForWindow(window)), 96);
+            double const picture_height_limit = std::max(work_height - 1.0 * chrome_bar_pixels(window) - pad, 1.0);
             portrait_fraction = std::clamp(picture_height / picture_height_limit, smallest_fraction, largest_fraction);
             store_number(setting_portrait_size,
                          static_cast<std::uint32_t>(std::lround(*portrait_fraction * 1000.0)));
@@ -1534,6 +1703,10 @@ namespace uxplay
     {
         SetWindowPos(window, always_on_top.load() ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0,
                      SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        if (top_bar)
+        {
+            top_bar->owner_changed();
+        }
     }
 
     // The display and the PC stay awake only while the window shows a stream
@@ -1662,7 +1835,7 @@ namespace uxplay
                                                                            : menu_mode_balanced,
                            MF_BYCOMMAND);
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-        bool const shown = is_visible.load();
+        bool const shown = has_video && is_visible.load();
         item(menu_crop_off, ui_text::crop_off);
         item(menu_crop_automatic, ui_text::crop_automatic, L"C");
         item(menu_crop_select, ui_text::crop_select, L"X", false, shown);
@@ -1674,6 +1847,7 @@ namespace uxplay
                            MF_BYCOMMAND);
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
         item(menu_remote_control, ui_text::control_phone, L"F8", control_wanted.load());
+        item(menu_clipboard_sync, ui_text::clipboard_sync, {}, clipboard_sync.load());
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
         item(menu_fullscreen, is_fullscreen.load() ? ui_text::exit_full_screen : ui_text::full_screen, L"F11", false,
              shown);
@@ -1741,6 +1915,9 @@ namespace uxplay
         case menu_remote_control:
             tray(tray_command::toggle_remote_control);
             break;
+        case menu_clipboard_sync:
+            tray(tray_command::toggle_clipboard_sync);
+            break;
         case menu_screenshot:
             tray(tray_command::save_screenshot);
             break;
@@ -1768,7 +1945,7 @@ namespace uxplay
     {
         if (command == tray_command::toggle_fullscreen)
         {
-            if (is_visible.load())
+            if (has_video && is_visible.load())
             {
                 if (IsIconic(window))
                 {
@@ -1801,6 +1978,79 @@ namespace uxplay
         }
     }
 
+    void video_window::state::refresh_standby()
+    {
+        if (!standby)
+        {
+            return;
+        }
+        standby_model model;
+        model.title = std::wstring{ui_string(ui_text::waiting_for_connection)};
+        std::wstring_view const name_view = receiver_name;
+        model.subtitle = ui_format(ui_text::select_on_iphone, std::span<std::wstring_view const>{&name_view, 1});
+        model.action_label = std::wstring{ui_string(ui_text::settings)};
+        model.corner_ratio = is_fullscreen.load() ? 0.0 : corner_ratio();
+        model.button_hovered = standby_button_hovered;
+        model.button_pressed = standby_button_pressed;
+        standby->set_model(std::move(model));
+    }
+
+    void video_window::state::show_waiting_window()
+    {
+        if (has_video)
+        {
+            if (IsIconic(window) != FALSE)
+            {
+                ShowWindow(window, SW_RESTORE);
+            }
+            bring_to_front(window);
+            apply_always_on_top();
+            return;
+        }
+        if (video_width <= 0 || video_height <= 0 || video_width > video_height)
+        {
+            video_width = standby_video_width;
+            video_height = standby_video_height;
+        }
+        if (!is_visible.load())
+        {
+            if (IsZoomed(window) != FALSE || IsIconic(window) != FALSE)
+            {
+                placement_pending = true;
+            }
+            else if (!is_fullscreen.load())
+            {
+                place_for_video(shown_once);
+            }
+            internal_show = true;
+            ShowWindow(window, SW_SHOWNORMAL);
+            internal_show = false;
+            bring_to_front(window);
+            apply_always_on_top();
+            is_visible.store(true);
+            shown_once = true;
+        }
+        else
+        {
+            if (IsIconic(window) != FALSE)
+            {
+                ShowWindow(window, SW_RESTORE);
+            }
+            bring_to_front(window);
+            apply_always_on_top();
+        }
+        stream_active.store(false);
+        apply_keep_awake();
+        refresh_standby();
+        if (standby)
+        {
+            standby->show();
+        }
+        refresh_overlay();
+        owner_changed_overlays();
+        update_dim();
+    }
+
     void video_window::state::refresh_overlay()
     {
         if (!overlay)
@@ -1819,12 +2069,13 @@ namespace uxplay
         model.offer_data_guard = data_guard_offer.load();
         model.offer_enable_adapter = enable_adapter_offer.load();
         model.phone_mode = controlling();
-        // the bottom bar belongs to the windowed picture
+        // the top bar belongs to the windowed picture
         model.chrome_visible = is_visible.load() && !is_fullscreen.load() && !framing;
+        model.corner_ratio = is_fullscreen.load() ? 0.0 : corner_ratio();
         overlay->set_model(model);
-        if (nav_bar)
+        if (top_bar)
         {
-            nav_bar->set_model(std::move(model));
+            top_bar->set_model(std::move(model));
         }
     }
 
@@ -1872,6 +2123,9 @@ namespace uxplay
                 callbacks.on_app_switcher();
             }
             break;
+        case overlay_command::minimize_window:
+            ShowWindow(window, SW_MINIMIZE);
+            break;
         case overlay_command::close_window:
             if (!detached && callbacks.on_close_requested)
             {
@@ -1904,10 +2158,16 @@ namespace uxplay
                 }
                 bring_to_front(window);
                 apply_always_on_top();
+                if (!detached && callbacks.on_second_launch)
+                {
+                    callbacks.on_second_launch();
+                }
             }
-            if (!detached && callbacks.on_second_launch)
+            else
             {
-                callbacks.on_second_launch();
+                // Reopen the waiting window when the user starts MirrorDock again
+                // while it was hidden in the notification area.
+                show_waiting_window();
             }
             return second_launch_answer;
         }
@@ -1915,6 +2175,13 @@ namespace uxplay
         {
         case message_show:
         {
+            bool const was_waiting = !std::exchange(has_video, true);
+            standby_button_hovered = false;
+            standby_button_pressed = false;
+            if (standby)
+            {
+                standby->hide();
+            }
             bool const aspect_changed =
                 static_cast<int>(wparam) != video_width || static_cast<int>(lparam) != video_height;
             video_width = static_cast<int>(wparam);
@@ -1936,7 +2203,9 @@ namespace uxplay
                 {
                     place_for_video(shown_once);
                 }
+                internal_show = true;
                 ShowWindow(window, SW_SHOWNORMAL);
+                internal_show = false;
                 bring_to_front(window);
                 apply_always_on_top();
                 is_visible.store(true);
@@ -1957,23 +2226,101 @@ namespace uxplay
                     overlay->activity();
                 }
             }
-            else if (aspect_changed)
+            else
             {
-                if (is_fullscreen.load() || IsZoomed(window) || IsIconic(window))
+                if (was_waiting)
                 {
-                    // re-shape when the window is back to its normal state
-                    placement_pending = true;
+                    if (IsIconic(window) != FALSE)
+                    {
+                        ShowWindow(window, SW_RESTORE);
+                    }
+                    stream_active.store(true);
+                    apply_keep_awake();
+                    if (aspect_changed)
+                    {
+                        if (is_fullscreen.load() || IsZoomed(window) || IsIconic(window))
+                        {
+                            placement_pending = true;
+                        }
+                        else
+                        {
+                            place_for_video(true);
+                        }
+                    }
+                    if (fullscreen_wanted)
+                    {
+                        enter_fullscreen();
+                    }
+                    refresh_overlay();
+                    owner_changed_overlays();
+                    update_dim();
+                    if (overlay && is_fullscreen.load())
+                    {
+                        overlay->activity();
+                    }
                 }
-                else
+                else if (aspect_changed)
                 {
-                    place_for_video(true);
+                    if (is_fullscreen.load() || IsZoomed(window) || IsIconic(window))
+                    {
+                        // re-shape when the window is back to its normal state
+                        placement_pending = true;
+                    }
+                    else
+                    {
+                        place_for_video(true);
+                    }
                 }
             }
             return 0;
         }
+        case message_show_waiting:
+            show_waiting_window();
+            return 0;
+        case message_video_stopped:
+            end_framing();
+            release_remote_input();
+            has_video = false;
+            stream_active.store(false);
+            apply_keep_awake();
+            if (overlay)
+            {
+                overlay->hide();
+            }
+            if (is_visible.load())
+            {
+                leave_fullscreen();
+                video_width = standby_video_width;
+                video_height = standby_video_height;
+                if (IsZoomed(window) == FALSE && IsIconic(window) == FALSE)
+                {
+                    place_for_video(true);
+                }
+                refresh_standby();
+                if (standby)
+                {
+                    standby->show();
+                }
+                refresh_overlay();
+                owner_changed_overlays();
+                update_dim();
+            }
+            return 0;
         case message_hide:
             end_framing();
             release_remote_input();
+            has_video = false;
+            stream_active.store(false);
+            standby_button_hovered = false;
+            standby_button_pressed = false;
+            if (standby)
+            {
+                standby->hide();
+            }
+            if (top_bar)
+            {
+                top_bar->hide();
+            }
             if (overlay)
             {
                 overlay->hide();
@@ -1989,6 +2336,14 @@ namespace uxplay
                 update_dim();
             }
             return 0;
+        case WM_SHOWWINDOW:
+            if (wparam != FALSE && !internal_show && !is_visible.load() && !has_video)
+            {
+                // An external dock or shell showed the window before any phone
+                // connected: turn it into the proper waiting-for-connection card.
+                PostMessageW(window, message_show_waiting, 0, 0);
+            }
+            break;
         case message_keep_awake:
             apply_keep_awake();
             return 0;
@@ -2027,37 +2382,30 @@ namespace uxplay
             {
                 break;
             }
-            POINT cursor{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
-            ScreenToClient(window, &cursor);
-            RECT client{};
-            GetClientRect(window, &client);
-            int const edge = std::max(6, MulDiv(8, static_cast<int>(GetDpiForWindow(window)), 96));
-            bool const left = cursor.x < edge;
-            bool const right = cursor.x >= client.right - edge;
-            bool const top = cursor.y < edge;
-            // The picture's bottom edge is the phone's bottom edge (the swipe
-            // up from the bottom starts there) and stays the phone's: the
-            // window's bottom edge to resize from is the bottom bar, which
-            // hangs below the picture and takes its own edges.
-            if (top && left)
+            // Resizing is handled strictly on the outer frosted-glass frame
+            // (top_bar), never on the phone screen itself.  For the four
+            // transparent corner triangles outside the phone's rounded display
+            // curve, let hits pass straight through to the visible frosted
+            // shell behind this window so all four frosted corners resize
+            // cleanly while the entire phone screen stays HTCLIENT.
+            if (IsZoomed(window) == FALSE && top_bar && top_bar->is_visible())
             {
-                return HTTOPLEFT;
-            }
-            if (top && right)
-            {
-                return HTTOPRIGHT;
-            }
-            if (left)
-            {
-                return HTLEFT;
-            }
-            if (right)
-            {
-                return HTRIGHT;
-            }
-            if (top)
-            {
-                return HTTOP;
+                POINT cursor{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
+                ScreenToClient(window, &cursor);
+                RECT client{};
+                GetClientRect(window, &client);
+                double const radius = std::min(client.right, client.bottom) * corner_ratio();
+                if (radius > 1.0)
+                {
+                    double const half_w = client.right * 0.5;
+                    double const half_h = client.bottom * 0.5;
+                    double const dx = std::max(std::abs(cursor.x + 0.5 - half_w) - (half_w - radius), 0.0);
+                    double const dy = std::max(std::abs(cursor.y + 0.5 - half_h) - (half_h - radius), 0.0);
+                    if (dx * dx + dy * dy > radius * radius)
+                    {
+                        return HTTRANSPARENT;
+                    }
+                }
             }
             return HTCLIENT;
         }
@@ -2086,9 +2434,10 @@ namespace uxplay
             refresh_overlay();
             return 0;
         case message_device_model:
-            // the model decides the screen's corner shape: the picture and the
-            // darkening layer take it now
+            // the model decides the screen's corner shape: the picture, the
+            // hover border and the darkening layer take it now
             report_client_size();
+            refresh_overlay();
             update_dim();
             return 0;
         case message_notice:
@@ -2141,8 +2490,8 @@ namespace uxplay
                 }
                 else
                 {
-                    // nothing to show while idle: the menu tells what is going on
-                    show_tray_menu();
+                    // Open the waiting-for-connection window (right-click opens the menu)
+                    show_waiting_window();
                 }
                 return 0;
             case NIN_BALLOONUSERCLICK:
@@ -2163,6 +2512,11 @@ namespace uxplay
             }
         case message_quit:
             KillTimer(window, cursor_timer_id);
+            if (clipboard_listener_added)
+            {
+                RemoveClipboardFormatListener(window);
+                clipboard_listener_added = false;
+            }
             if (drop != nullptr)
             {
                 RevokeDragDrop(window);
@@ -2170,8 +2524,9 @@ namespace uxplay
                 drop = nullptr;
             }
             destroy_dim();
+            standby.reset();
             overlay.reset(); // owned popup: destroy before the owner
-            nav_bar.reset();
+            top_bar.reset();
             remove_tray_icon();
             if (device_notification != nullptr)
             {
@@ -2213,9 +2568,13 @@ namespace uxplay
             {
                 overlay->owner_changed();
             }
-            if (nav_bar)
+            if (top_bar)
             {
-                nav_bar->owner_changed();
+                top_bar->owner_changed();
+            }
+            if (standby)
+            {
+                standby->owner_changed();
             }
             update_dim();
             if (wparam == SIZE_RESTORED && placement_pending && !placing && !is_fullscreen.load())
@@ -2233,60 +2592,68 @@ namespace uxplay
             }
             break;
         case WM_ENTERSIZEMOVE:
-            // dragging the window must stay light: the dimming layer and the
-            // bottom bar go away for the duration of the modal move loop
-            // (moving either on every step is what made the drag lag); both
-            // come back when the loop ends (WM_EXITSIZEMOVE)
+            // Keep the dimming layer hidden during the modal move/size loop,
+            // while keeping the hover frosted shell visible and tracking live.
             size_move_loop = true;
             if (dim_window != nullptr && IsWindowVisible(dim_window) != FALSE)
             {
                 ShowWindow(dim_window, SW_HIDE);
             }
-            if (nav_bar)
+            if (top_bar)
             {
-                nav_bar->hide();
+                top_bar->set_dragging(true);
             }
             return 0;
         case WM_EXITSIZEMOVE:
             size_move_loop = false;
+            if (top_bar)
+            {
+                top_bar->set_dragging(false);
+            }
             remember_placement(std::exchange(resized_by_user, false));
             owner_changed_overlays();
             update_dim();
-            if (nav_bar && IsWindowVisible(window) != FALSE && IsIconic(window) == FALSE)
+            if (top_bar && IsWindowVisible(window) != FALSE && IsIconic(window) == FALSE)
             {
-                // the bar comes back only under a pointer that still rests on
-                // it (the window was dragged by the bar); otherwise the next
-                // move of the pointer over the picture's bottom edge shows it
-                POINT cursor{};
-                GetCursorPos(&cursor);
-                POINT origin{0, 0};
-                ClientToScreen(window, &origin);
-                RECT client{};
-                GetClientRect(window, &client);
-                int const bar = chrome_bar_pixels(window);
-                bool const on_bar_x = cursor.x >= origin.x && cursor.x < origin.x + client.right;
-                bool const on_bar_y = IsZoomed(window) != FALSE
-                                          ? (cursor.y >= origin.y + client.bottom - bar &&
-                                             cursor.y < origin.y + client.bottom)
-                                          : (cursor.y >= origin.y + client.bottom &&
-                                             cursor.y < origin.y + client.bottom + bar);
-                if (on_bar_x && on_bar_y)
+                if (cursor_on_top_bar())
                 {
-                    nav_bar->activity();
+                    top_bar->activity();
+                }
+                else
+                {
+                    top_bar->pointer_left();
                 }
             }
             return 0;
+        case WM_WINDOWPOSCHANGED:
+        {
+            auto const *pos = reinterpret_cast<WINDOWPOS const *>(lparam);
+            constexpr UINT unchanged = SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER;
+            if (top_bar && (pos->flags & unchanged) != unchanged)
+            {
+                // Keep the unowned frosted shell glued directly behind this
+                // window across moves, resizes and Z-order changes (including
+                // live dragging).
+                top_bar->owner_changed();
+            }
+            if (standby && (pos->flags & (SWP_NOMOVE | SWP_NOSIZE)) != (SWP_NOMOVE | SWP_NOSIZE))
+            {
+                standby->owner_changed();
+            }
+            break;
+        }
         case WM_MOVE:
             if (overlay && !size_move_loop)
             {
                 overlay->owner_changed();
             }
-            if (nav_bar && !size_move_loop)
+            if (top_bar)
             {
-                // the bar hangs below the window: it moves along, also while
-                // the user drags the window by it (the loop itself hides it:
-                // see WM_ENTERSIZEMOVE)
-                nav_bar->owner_changed();
+                top_bar->owner_changed();
+            }
+            if (standby)
+            {
+                standby->owner_changed();
             }
             update_dim();
             return 0;
@@ -2301,9 +2668,8 @@ namespace uxplay
         }
         case WM_LBUTTONDBLCLK:
             // A double-click switches full screen on and off while the window
-            // is not controlling the phone.  While it is, both clicks are the
-            // phone's (a double tap); full screen is F11 (or F, or Alt+Enter).
-            if (!framing && !controlling())
+            // shows video and is not controlling the phone.
+            if (has_video && !framing && !controlling())
             {
                 log::debug("window: double-click, full screen {}", is_fullscreen.load() ? "off" : "on");
                 set_fullscreen(!is_fullscreen.load());
@@ -2311,6 +2677,14 @@ namespace uxplay
             }
             [[fallthrough]];
         case WM_LBUTTONDOWN:
+            if (!has_video && is_visible.load() && standby &&
+                standby->hit_button(GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)))
+            {
+                standby_button_pressed = true;
+                SetCapture(window);
+                refresh_standby();
+                return 0;
+            }
             if (framing)
             {
                 RECT const picture = picture_rectangle();
@@ -2362,9 +2736,9 @@ namespace uxplay
                     pointer_pressed = true;
                     pointer_position = *position;
                     pointer_moved_at = std::chrono::steady_clock::now();
-                    if (nav_bar)
+                    if (top_bar)
                     {
-                        nav_bar->dismiss(); // a finger on the picture: no bar
+                        top_bar->dismiss(); // a finger on the picture: no bar
                     }
                     SetCapture(window);
                     SetTimer(window, pointer_hold_timer_id, pointer_hold_interval_ms, nullptr);
@@ -2384,6 +2758,21 @@ namespace uxplay
             }
             break;
         case WM_LBUTTONUP:
+            if (std::exchange(standby_button_pressed, false))
+            {
+                if (GetCapture() == window)
+                {
+                    ReleaseCapture();
+                }
+                bool const clicked =
+                    !has_video && standby && standby->hit_button(GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam));
+                refresh_standby();
+                if (clicked)
+                {
+                    show_tray_menu();
+                }
+                return 0;
+            }
             if (framing && framing_drag)
             {
                 finish_framing();
@@ -2471,6 +2860,10 @@ namespace uxplay
             }
             break;
         case WM_CAPTURECHANGED:
+            if (std::exchange(standby_button_pressed, false))
+            {
+                refresh_standby();
+            }
             if (framing_drag)
             {
                 // another window took the mouse: this drag is over, framing stays armed
@@ -2611,6 +3004,19 @@ namespace uxplay
             {
                 return 0;
             }
+            if ((GetKeyState(VK_CONTROL) < 0) &&
+                (wparam == VK_OEM_PLUS || wparam == VK_ADD || wparam == VK_OEM_MINUS || wparam == VK_SUBTRACT ||
+                 wparam == '0' || wparam == VK_NUMPAD0))
+            {
+                if ((lparam & (1 << 30)) == 0)
+                {
+                    int const dir = (wparam == VK_OEM_PLUS || wparam == VK_ADD)       ? 1
+                                    : (wparam == VK_OEM_MINUS || wparam == VK_SUBTRACT) ? -1
+                                                                                        : 0;
+                    step_window_size(dir);
+                }
+                return 0;
+            }
             if (wparam == 'C')
             {
                 tray(crop.load() == crop_mode::automatic ? tray_command::crop_off : tray_command::crop_automatic);
@@ -2618,12 +3024,18 @@ namespace uxplay
             }
             if (wparam == 'X')
             {
-                tray(tray_command::crop_select);
+                if (has_video)
+                {
+                    tray(tray_command::crop_select);
+                }
                 return 0;
             }
             if (wparam == 'F' || wparam == VK_F11)
             {
-                set_fullscreen(!is_fullscreen.load());
+                if (has_video)
+                {
+                    set_fullscreen(!is_fullscreen.load());
+                }
                 return 0;
             }
             if (wparam == 'T')
@@ -2645,7 +3057,10 @@ namespace uxplay
         case WM_SYSKEYDOWN:
             if (wparam == VK_RETURN && (lparam & (1 << 29)) != 0)
             {
-                set_fullscreen(!is_fullscreen.load());
+                if (has_video)
+                {
+                    set_fullscreen(!is_fullscreen.load());
+                }
                 return 0;
             }
             if (controlling() && control_key(true, wparam, lparam))
@@ -2731,21 +3146,28 @@ namespace uxplay
                     overlay->activity();
                 }
             }
-            // The bottom bar hangs just below the picture and is there only
-            // while the pointer is at the picture's bottom edge or on the bar
-            // itself: away from it the bar fades out at once.
-            if (!is_fullscreen.load() && !framing && !pointer_pressed && !swiping && is_visible.load() && nav_bar)
+            if (!has_video && is_visible.load() && standby)
             {
-                RECT client{};
-                GetClientRect(window, &client);
-                int const bar = chrome_bar_pixels(window);
-                if (GET_Y_LPARAM(lparam) >= client.bottom - bar)
+                bool const over = standby->hit_button(GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam));
+                if (over != standby_button_hovered)
                 {
-                    nav_bar->activity();
+                    standby_button_hovered = over;
+                    refresh_standby();
+                }
+            }
+            // The hover frosted-glass outer shell + top bar appears only while
+            // the pointer is on the outer border, any of the four rounded corners,
+            // the top title strip, or the shell itself.
+            if (!is_fullscreen.load() && !framing && !pointer_pressed && !swiping && is_visible.load() && top_bar)
+            {
+                POINT const client_pt{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
+                if (point_on_hover_border(client_pt))
+                {
+                    top_bar->activity();
                 }
                 else
                 {
-                    nav_bar->pointer_left();
+                    top_bar->pointer_left();
                 }
             }
             if (is_fullscreen.load())
@@ -2754,33 +3176,47 @@ namespace uxplay
             }
             break;
         }
-        case WM_MOUSELEAVE:
-        {
-            owner_mouse_tracked = false;
-            if (nav_bar && !size_move_loop)
+        case WM_NCMOUSEMOVE:
+            if (!owner_nc_mouse_tracked)
             {
-                // the pointer left the picture: only a pointer that went down
-                // onto the bar below the window keeps the bar shown
-                POINT cursor{};
-                GetCursorPos(&cursor);
-                POINT origin{0, 0};
-                ClientToScreen(window, &origin);
-                RECT client{};
-                GetClientRect(window, &client);
-                int const bar = chrome_bar_pixels(window);
-                bool const on_bar_x = cursor.x >= origin.x && cursor.x < origin.x + client.right;
-                bool const on_bar_y = IsZoomed(window) != FALSE
-                                          ? (cursor.y >= origin.y + client.bottom - bar &&
-                                             cursor.y < origin.y + client.bottom)
-                                          : (cursor.y >= origin.y + client.bottom &&
-                                             cursor.y < origin.y + client.bottom + bar);
-                if (!(on_bar_x && on_bar_y))
+                owner_nc_mouse_tracked = true;
+                TRACKMOUSEEVENT track{};
+                track.cbSize = sizeof(track);
+                track.dwFlags = TME_LEAVE | TME_NONCLIENT;
+                track.hwndTrack = window;
+                TrackMouseEvent(&track);
+            }
+            if (!is_fullscreen.load() && !framing && !pointer_pressed && !swiping && is_visible.load() && top_bar)
+            {
+                if (wparam == HTTOP || wparam == HTTOPLEFT || wparam == HTTOPRIGHT || wparam == HTLEFT ||
+                    wparam == HTRIGHT || wparam == HTBOTTOMLEFT || wparam == HTBOTTOMRIGHT || wparam == HTBOTTOM)
                 {
-                    nav_bar->pointer_left();
+                    top_bar->activity();
+                }
+                else if (!cursor_on_top_bar())
+                {
+                    top_bar->pointer_left();
                 }
             }
+            break;
+        case WM_NCMOUSELEAVE:
+            owner_nc_mouse_tracked = false;
+            if (top_bar && !size_move_loop && !cursor_on_top_bar())
+            {
+                top_bar->pointer_left();
+            }
             return 0;
-        }
+        case WM_MOUSELEAVE:
+            owner_mouse_tracked = false;
+            if (std::exchange(standby_button_hovered, false))
+            {
+                refresh_standby();
+            }
+            if (top_bar && !size_move_loop && !cursor_on_top_bar())
+            {
+                top_bar->pointer_left();
+            }
+            return 0;
         case WM_TIMER:
             if (wparam == pointer_hold_timer_id)
             {
@@ -2814,9 +3250,10 @@ namespace uxplay
         case WM_SETCURSOR:
             if (LOWORD(lparam) == HTCLIENT)
             {
-                SetCursor(framing         ? LoadCursorW(nullptr, IDC_CROSS)
-                          : cursor_hidden ? nullptr
-                                          : LoadCursorW(nullptr, IDC_ARROW));
+                SetCursor(framing                                ? LoadCursorW(nullptr, IDC_CROSS)
+                          : cursor_hidden                        ? nullptr
+                          : (!has_video && standby_button_hovered) ? LoadCursorW(nullptr, IDC_HAND)
+                                                                 : LoadCursorW(nullptr, IDC_ARROW));
                 return TRUE;
             }
             break;
@@ -2864,6 +3301,12 @@ namespace uxplay
                 callbacks.on_display_changed();
             }
             return 0;
+        case WM_CLIPBOARDUPDATE:
+            if (!detached && callbacks.on_clipboard_changed)
+            {
+                callbacks.on_clipboard_changed(GetClipboardSequenceNumber());
+            }
+            return 0;
         default:
             break;
         }
@@ -2905,6 +3348,7 @@ namespace uxplay
         created->callbacks = std::move(callbacks);
         created->fullscreen_wanted = start_fullscreen;
         created->tray_wanted = tray_icon;
+        created->receiver_name = title;
         created->status_text = title;
         created->pending_title = title;
         created->instance_tag = second_launch_tag(title);
@@ -3028,13 +3472,21 @@ namespace uxplay
                 // the window, keyboard shortcuts and tray menu still work
                 log::warning("control bar unavailable: {}", bar.error().describe());
             }
-            if (auto bar = video_overlay::create(window, on_overlay_command, overlay_place::nav_bar))
+            if (auto bar = video_overlay::create(window, on_overlay_command, overlay_place::top_bar))
             {
-                shared->nav_bar = std::move(*bar);
+                shared->top_bar = std::move(*bar);
             }
             else
             {
-                log::warning("bottom bar unavailable: {}", bar.error().describe());
+                log::warning("top bar unavailable: {}", bar.error().describe());
+            }
+            if (auto screen = standby_overlay::create(window))
+            {
+                shared->standby = std::move(*screen);
+            }
+            else
+            {
+                log::warning("standby screen unavailable: {}", screen.error().describe());
             }
 
             DEV_BROADCAST_DEVICEINTERFACE_W filter{};
@@ -3042,6 +3494,12 @@ namespace uxplay
             filter.dbcc_devicetype = DBT_DEVTYP_DEVICEINTERFACE;
             shared->device_notification = RegisterDeviceNotificationW(
                 window, &filter, DEVICE_NOTIFY_WINDOW_HANDLE | DEVICE_NOTIFY_ALL_INTERFACE_CLASSES);
+            shared->clipboard_listener_added = AddClipboardFormatListener(window) != FALSE;
+            if (!shared->clipboard_listener_added)
+            {
+                log::warning("window: clipboard sync listener unavailable ({})",
+                             make_win32_failure("AddClipboardFormatListener", GetLastError()).describe());
+            }
             ready.set_value(status{});
 
             MSG message{};
@@ -3080,6 +3538,16 @@ namespace uxplay
     void video_window::show_for_video(int video_width, int video_height)
     {
         PostMessageW(impl->window, message_show, static_cast<WPARAM>(video_width), static_cast<LPARAM>(video_height));
+    }
+
+    void video_window::show_waiting()
+    {
+        PostMessageW(impl->window, message_show_waiting, 0, 0);
+    }
+
+    void video_window::video_stopped()
+    {
+        PostMessageW(impl->window, message_video_stopped, 0, 0);
     }
 
     void video_window::hide()
@@ -3173,6 +3641,11 @@ namespace uxplay
         {
             PostMessageW(impl->window, message_remote_control, 0, 0);
         }
+    }
+
+    void video_window::set_clipboard_sync(bool enabled)
+    {
+        impl->clipboard_sync.store(enabled);
     }
 
     void video_window::set_autostart(bool enabled)

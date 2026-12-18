@@ -158,10 +158,10 @@ float4 ps_i420(vs_output input) : SV_Target
 }
 
 
-// The window's rounded corners.  Drawn last over the whole render target with
-// the blend state source = 0, destination = source alpha: every pixel (already
-// premultiplied) is multiplied by this coverage, so the corner fades out over
-// one pixel instead of being cut along the pixel grid.
+// The window's rounded corners: multiplies the back buffer (colour and alpha)
+// by the coverage of a rounded rectangle with a 1-pixel anti-aliased edge.
+// Blended with Src = 0, Dst = SrcAlpha so the picture inside is untouched and
+// the corners become transparent (0, 0, 0, 0) for DirectComposition.
 cbuffer corner_constants : register(b1)
 {
     float2 corner_size;     // render target size in pixels
@@ -174,5 +174,6 @@ float4 ps_corner(vs_output input) : SV_Target
     float2 half_size = corner_size * 0.5;
     float2 offset = abs(input.position.xy - half_size) - (half_size - corner_radius);
     float edge = length(max(offset, 0.0)) + min(max(offset.x, offset.y), 0.0) - corner_radius;
-    return float4(0.0, 0.0, 0.0, saturate(0.5 - edge));
+    float coverage = saturate(0.5 - edge);
+    return float4(0.0, 0.0, 0.0, coverage);
 }

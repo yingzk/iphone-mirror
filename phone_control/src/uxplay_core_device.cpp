@@ -291,18 +291,23 @@ namespace uxplay
 
     outcome<std::unique_ptr<remote_xpc_connection>> service_directory::connect(std::string_view service)
     {
+        outcome<std::unique_ptr<byte_stream>> stream = connect_raw(service);
+        if (!stream)
+        {
+            return std::unexpected(stream.error());
+        }
+        return remote_xpc_connection::open(std::move(*stream));
+    }
+
+    outcome<std::unique_ptr<byte_stream>> service_directory::connect_raw(std::string_view service)
+    {
         auto const found = impl->ports.find(service);
         if (found == impl->ports.end())
         {
             return std::unexpected(make_failure("service directory", 0,
                                                 std::format("the phone does not offer the service {}", service)));
         }
-        outcome<std::unique_ptr<byte_stream>> stream = impl->tunnel->connect(found->second);
-        if (!stream)
-        {
-            return std::unexpected(stream.error());
-        }
-        return remote_xpc_connection::open(std::move(*stream));
+        return impl->tunnel->connect(found->second);
     }
 
     outcome<xpc_value> core_device_invoke(remote_xpc_connection &connection, std::string_view feature,

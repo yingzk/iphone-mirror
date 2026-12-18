@@ -776,8 +776,8 @@ namespace uxplay
         return drawn;
     }
 
-    // Makes the corners of the back buffer transparent, with a soft edge of
-    // one pixel (the screenshot path does not come through here).
+    // Makes the corners of the back buffer transparent with anti-aliased edges
+    // (screenshots do not come here; the hover border belongs to the outer shell).
     void video_presenter::state::apply_corner_mask()
     {
         ID3D11DeviceContext *context = gpu->context();
@@ -835,8 +835,8 @@ namespace uxplay
         luma_texture->GetDesc(&texture_description);
 
         // aspect-correct letterbox of the visible part inside the destination
-        // (the client area) minus the inset_rows rows at its bottom: where
-        // that has the part's aspect ratio it touches all four edges
+        // minus inset_rows at its bottom: where that has the part's aspect
+        // ratio it fills it edge to edge
         int const fit_height = std::max(destination_height - inset_rows, 1);
         double const scale = std::min(static_cast<double>(destination_width) / visible.width,
                                       static_cast<double>(fit_height) / visible.height);

@@ -304,6 +304,9 @@ export namespace uxplay
         fix_failed_text,
         value_firewall_shut,
         advice_firewall_shut,
+        clipboard_sync,
+        clipboard_from_phone,
+        clipboard_to_phone,
         count
     };
 

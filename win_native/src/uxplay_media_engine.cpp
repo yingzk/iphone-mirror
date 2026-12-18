@@ -23,6 +23,7 @@ import uxplay_system_tuning;
 import uxplay_ui_text;
 import uxplay_crop_detector;
 import uxplay_remote_control;
+import uxplay_pasteboard;
 import uxplay_house_arrest;
 import uxplay_app_service;
 import uxplay_text_channel;
@@ -30,6 +31,7 @@ import uxplay_lockdown;
 import uxplay_usbmux;
 import uxplay_property_list;
 import uxplay_screenshot;
+import uxplay_clipboard;
 
 namespace uxplay
 {
@@ -491,7 +493,29 @@ namespace uxplay
         std::thread screenshot_thread;
         std::atomic<bool> screenshot_busy{false};
 
+        // Bidirectional clipboard sharing with the phone, serialized on its own
+        // thread so reading/writing the Windows clipboard never blocks the UI
+        // thread and never waits behind slow photo uploads on work_thread.
+        std::atomic<bool> clipboard_sync{true};
+        std::thread clipboard_thread;
+        std::mutex clipboard_mutex;
+        std::condition_variable clipboard_wake;
+        bool clipboard_exit = false;
+        std::optional<std::uint32_t> pending_pc_clipboard_seq;
+        bool pc_clipboard_waiting_for_control = false;
+        std::optional<pasteboard_content> pending_phone_clipboard;
+        std::uint32_t own_clipboard_seq = 0;
+        std::uint32_t last_pushed_pc_seq = 0;
+        std::chrono::steady_clock::time_point own_clipboard_written_at{};
+        std::optional<std::string> last_from_phone_text;
+        std::size_t last_from_phone_image_bytes = 0;
+
         void take_screenshot();
+        void clipboard_loop();
+        void on_pc_clipboard_changed(std::uint32_t sequence);
+        void on_phone_clipboard(pasteboard_content const &content);
+        void handle_pc_clipboard(std::uint32_t sequence);
+        void handle_phone_clipboard(pasteboard_content const &content);
         void control_loop();
         bool set_control_ready(bool ready);
         void control_changed(bool retry);
@@ -748,6 +772,23 @@ namespace uxplay
                                std::wstring{ui_string(ui_text::control_ready_text)});
             }
             relabel_shown_stream();
+            // Flush a PC copy that happened while control was connecting.
+            if (clipboard_sync.load())
+            {
+                bool flush = false;
+                {
+                    std::scoped_lock lock{clipboard_mutex};
+                    if (std::exchange(pc_clipboard_waiting_for_control, false))
+                    {
+                        pending_pc_clipboard_seq = GetClipboardSequenceNumber();
+                        flush = true;
+                    }
+                }
+                if (flush)
+                {
+                    clipboard_wake.notify_one();
+                }
+            }
             return;
         }
         case remote_control_state::failed:
@@ -865,7 +906,8 @@ namespace uxplay
             relabel_shown_stream();
             log::info("remote control: connecting to the phone");
             auto started = remote_control::start(
-                [this](remote_control_status const &reported) { control_status(reported); }, settings.control_cache);
+                [this](remote_control_status const &reported) { control_status(reported); }, settings.control_cache,
+                [this](pasteboard_content const &content) { on_phone_clipboard(content); });
             if (!started)
             {
                 std::string const cause = started.error().describe();
@@ -1262,6 +1304,215 @@ namespace uxplay
         window->notice(over ? std::wstring{ui_string(ui_text::drop_to_photos)} : std::wstring{});
     }
 
+    void media_engine::state::on_pc_clipboard_changed(std::uint32_t sequence)
+    {
+        if (!clipboard_sync.load())
+        {
+            return;
+        }
+        {
+            std::scoped_lock lock{clipboard_mutex};
+            if (sequence == own_clipboard_seq || sequence == last_pushed_pc_seq)
+            {
+                return;
+            }
+            pending_pc_clipboard_seq = sequence;
+        }
+        clipboard_wake.notify_one();
+    }
+
+    void media_engine::state::on_phone_clipboard(pasteboard_content const &content)
+    {
+        if (!clipboard_sync.load() || content.empty())
+        {
+            return;
+        }
+        {
+            std::scoped_lock lock{clipboard_mutex};
+            pending_phone_clipboard = content;
+        }
+        clipboard_wake.notify_one();
+    }
+
+    void media_engine::state::handle_phone_clipboard(pasteboard_content const &content)
+    {
+        if (!clipboard_sync.load() || content.empty())
+        {
+            return;
+        }
+        outcome<std::uint32_t> written = std::unexpected(make_failure("clipboard", 0, "empty"));
+        bool wrote_image = false;
+        if (!content.image.empty() && !content.text)
+        {
+            wrote_image = true;
+            written = write_windows_clipboard_image(window->native_handle(), content.image, content.image_uti);
+        }
+        else if (content.text && !content.text->empty())
+        {
+            written = write_windows_clipboard_text(window->native_handle(), *content.text);
+        }
+        else if (!content.image.empty())
+        {
+            wrote_image = true;
+            written = write_windows_clipboard_image(window->native_handle(), content.image, content.image_uti);
+        }
+        if (!written)
+        {
+            log::warning("clipboard: could not write phone {} to Windows clipboard ({})",
+                         wrote_image ? "image" : "text", written.error().describe());
+            return;
+        }
+        {
+            std::scoped_lock lock{clipboard_mutex};
+            own_clipboard_seq = *written;
+            last_pushed_pc_seq = *written;
+            pc_clipboard_waiting_for_control = false;
+            own_clipboard_written_at = std::chrono::steady_clock::now();
+            if (wrote_image)
+            {
+                last_from_phone_text.reset();
+                last_from_phone_image_bytes = content.image.size();
+            }
+            else
+            {
+                last_from_phone_text = normalize_newlines_to_lf(*content.text);
+                last_from_phone_image_bytes = 0;
+            }
+            if (pending_pc_clipboard_seq && *pending_pc_clipboard_seq == *written)
+            {
+                pending_pc_clipboard_seq.reset();
+            }
+        }
+        if (wrote_image)
+        {
+            log::info("clipboard: copied {} bytes of image ({}) from the phone to Windows", content.image.size(),
+                      content.image_uti);
+        }
+        else
+        {
+            log::info("clipboard: copied {} bytes of text from the phone to Windows", content.text->size());
+        }
+        if (displayed_source.load() >= 0)
+        {
+            window->notice(std::wstring{ui_string(ui_text::clipboard_from_phone)});
+        }
+    }
+
+    void media_engine::state::handle_pc_clipboard(std::uint32_t sequence)
+    {
+        if (!clipboard_sync.load())
+        {
+            return;
+        }
+        {
+            std::scoped_lock lock{clipboard_mutex};
+            if (sequence == own_clipboard_seq || sequence == last_pushed_pc_seq)
+            {
+                return;
+            }
+            if (!control_ready.load())
+            {
+                pc_clipboard_waiting_for_control = true;
+                return;
+            }
+        }
+        outcome<clipboard_item> item = read_windows_clipboard(window->native_handle());
+        if (!item)
+        {
+            log::debug("clipboard: could not read Windows clipboard ({})", item.error().describe());
+            return;
+        }
+        if (item->empty())
+        {
+            return;
+        }
+        {
+            auto const now = std::chrono::steady_clock::now();
+            std::scoped_lock lock{clipboard_mutex};
+            if (item->sequence_number == own_clipboard_seq || item->sequence_number == last_pushed_pc_seq)
+            {
+                return;
+            }
+            // Secondary echo guard in case another clipboard utility touched the clipboard right after our write.
+            if (now - own_clipboard_written_at < std::chrono::seconds{2})
+            {
+                if (item->text_utf8 && last_from_phone_text && *item->text_utf8 == *last_from_phone_text)
+                {
+                    last_pushed_pc_seq = item->sequence_number;
+                    return;
+                }
+                if (!item->image_png.empty() && last_from_phone_image_bytes != 0 &&
+                    item->image_png.size() == last_from_phone_image_bytes)
+                {
+                    last_pushed_pc_seq = item->sequence_number;
+                    return;
+                }
+            }
+            last_pushed_pc_seq = item->sequence_number;
+            pc_clipboard_waiting_for_control = false;
+        }
+        bool sent = false;
+        {
+            std::scoped_lock lock{control_mutex};
+            if (control)
+            {
+                if (item->text_utf8)
+                {
+                    control->set_clipboard_text(*item->text_utf8);
+                    sent = true;
+                }
+                else if (!item->image_png.empty())
+                {
+                    control->set_clipboard_image(item->image_png, "public.png");
+                    sent = true;
+                }
+            }
+        }
+        if (sent && displayed_source.load() >= 0)
+        {
+            window->notice(std::wstring{ui_string(ui_text::clipboard_to_phone)});
+        }
+    }
+
+    void media_engine::state::clipboard_loop()
+    {
+        for (;;)
+        {
+            std::optional<pasteboard_content> from_phone;
+            std::optional<std::uint32_t> from_pc;
+            {
+                std::unique_lock lock{clipboard_mutex};
+                clipboard_wake.wait(lock, [this]
+                {
+                    return clipboard_exit || pending_phone_clipboard.has_value() ||
+                           pending_pc_clipboard_seq.has_value();
+                });
+                if (clipboard_exit)
+                {
+                    return;
+                }
+                if (pending_phone_clipboard)
+                {
+                    from_phone = std::move(pending_phone_clipboard);
+                    pending_phone_clipboard.reset();
+                }
+                else if (pending_pc_clipboard_seq)
+                {
+                    from_pc = pending_pc_clipboard_seq;
+                    pending_pc_clipboard_seq.reset();
+                }
+            }
+            if (from_phone)
+            {
+                handle_phone_clipboard(*from_phone);
+            }
+            else if (from_pc)
+            {
+                handle_pc_clipboard(*from_pc);
+            }
+        }
+    }
+
     // A flick from the keyboard: the finger travels through (x, y), half of
     // the way before it and half after.  "Previous to the left" keeps its
     // start when that is at the left edge: from there it is the phone's
@@ -1377,7 +1628,7 @@ namespace uxplay
             window->set_stream_info({}, {});
             if (!settings.keep_window_on_stop)
             {
-                window->hide();
+                window->video_stopped();
             }
             return;
         }
@@ -2032,6 +2283,16 @@ namespace uxplay
         {
             impl->control_thread.join();
         }
+        // clipboard sync stops after control_thread (no more phone callbacks) and before window destruction
+        {
+            std::scoped_lock lock{impl->clipboard_mutex};
+            impl->clipboard_exit = true;
+        }
+        impl->clipboard_wake.notify_all();
+        if (impl->clipboard_thread.joinable())
+        {
+            impl->clipboard_thread.join();
+        }
         {
             // under the mutex the statistics thread waits with: no lost wake-up
             std::scoped_lock lock{impl->statistics_mutex};
@@ -2220,6 +2481,10 @@ namespace uxplay
         {
             engine->control_drag_over(over);
         };
+        window_events.on_clipboard_changed = [engine](std::uint32_t sequence)
+        {
+            engine->on_pc_clipboard_changed(sequence);
+        };
         window_events.on_second_launch = [engine]
         {
             if (engine->callbacks.on_second_launch)
@@ -2268,6 +2533,10 @@ namespace uxplay
         created->window = std::move(*window);
         created->window->set_status(std::format(L"{} · {}", created->settings.window_title,
                                                  ui_string(ui_text::waiting_for_connection)));
+        if (created->settings.tray_icon)
+        {
+            created->window->show_waiting();
+        }
 
         auto presenter = video_presenter::create(*created->gpu, created->window->native_handle(),
                                                  created->display_mode.refresh_period_ns(),
@@ -2313,10 +2582,17 @@ namespace uxplay
         }};
         created->control_wanted.store(created->settings.remote_control);
         created->window->set_remote_control(created->settings.remote_control, false);
+        created->clipboard_sync.store(created->settings.clipboard_sync);
+        created->window->set_clipboard_sync(created->settings.clipboard_sync);
+        created->last_pushed_pc_seq = GetClipboardSequenceNumber();
         {
             std::scoped_lock lock{created->control_mutex};
             created->control_check = true; // connect right away when control is wanted
         }
+        created->clipboard_thread = std::thread{[engine]
+        {
+            engine->clipboard_loop();
+        }};
         created->control_thread = std::thread{[engine]
         {
             engine->control_loop();
@@ -2369,6 +2645,25 @@ namespace uxplay
         impl->window->set_remote_control(wanted, wanted && impl->control_ready.load());
         log::info("remote control: {}", wanted ? "wanted" : "not wanted");
         impl->control_changed(true);
+    }
+
+    void media_engine::set_clipboard_sync(bool enabled)
+    {
+        impl->clipboard_sync.store(enabled);
+        impl->window->set_clipboard_sync(enabled);
+        if (!enabled)
+        {
+            std::scoped_lock lock{impl->clipboard_mutex};
+            impl->pending_pc_clipboard_seq.reset();
+            impl->pending_phone_clipboard.reset();
+            impl->pc_clipboard_waiting_for_control = false;
+        }
+        else
+        {
+            std::scoped_lock lock{impl->clipboard_mutex};
+            impl->last_pushed_pc_seq = GetClipboardSequenceNumber();
+        }
+        log::info("clipboard: shared clipboard {}", enabled ? "on" : "off");
     }
 
     bool media_engine::showing_video() const

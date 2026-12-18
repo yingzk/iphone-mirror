@@ -13,6 +13,7 @@ import uxplay_remote_xpc;
 import uxplay_core_device;
 import uxplay_cryptex;
 import uxplay_developer_image;
+import uxplay_pasteboard;
 
 // The report layouts and the registration of the keyboard follow what the
 // pymobiledevice3 project found out about them
@@ -573,9 +574,12 @@ namespace uxplay
     struct remote_control::state
     {
         status_callback on_status;
+        clipboard_callback on_clipboard;
         std::filesystem::path image_cache;
         std::atomic<bool> silent{false}; // the owner is going away: nothing is reported to it any more
         std::thread worker;
+        std::mutex clipboard_mutex;
+        std::unique_ptr<pasteboard_monitor> pasteboard;
 
         std::mutex mutex;
         std::condition_variable wake;
@@ -931,6 +935,28 @@ namespace uxplay
         input = std::move(*opened_input);
         // (touches are right from the first one on when the phone says now how it is held)
         static_cast<void>(ask_orientation());
+        // Start bidirectional pasteboard sync over the same tunnel/directory.
+        if (on_clipboard)
+        {
+            outcome<std::unique_ptr<pasteboard_monitor>> monitor = pasteboard_monitor::start(
+                *directory,
+                [this](pasteboard_content const &content)
+                {
+                    if (!silent.load() && on_clipboard)
+                    {
+                        on_clipboard(content);
+                    }
+                });
+            if (monitor)
+            {
+                std::scoped_lock lock{clipboard_mutex};
+                pasteboard = std::move(*monitor);
+            }
+            else
+            {
+                log::info("remote control: shared clipboard unavailable ({})", monitor.error().describe());
+            }
+        }
         return {};
     }
 
@@ -1730,6 +1756,15 @@ namespace uxplay
 
     void remote_control::state::disconnect()
     {
+        // Stop pasteboard monitor before closing the directory and tunnel it uses.
+        {
+            std::unique_ptr<pasteboard_monitor> stopping_pasteboard;
+            {
+                std::scoped_lock lock{clipboard_mutex};
+                stopping_pasteboard = std::move(pasteboard);
+            }
+            stopping_pasteboard.reset();
+        }
         if (stream_running && display && tunnel && tunnel->alive())
         {
             // (a stream that goes on keeps the phone's camera and microphone busy)
@@ -1802,10 +1837,12 @@ namespace uxplay
     }
 
     outcome<std::unique_ptr<remote_control>> remote_control::start(status_callback on_status,
-                                                                   std::filesystem::path image_cache)
+                                                                   std::filesystem::path image_cache,
+                                                                   clipboard_callback on_clipboard)
     {
         auto created = std::make_unique<state>();
         created->on_status = std::move(on_status);
+        created->on_clipboard = std::move(on_clipboard);
         created->image_cache = std::move(image_cache);
         state *const running = created.get();
         try
@@ -1977,5 +2014,23 @@ namespace uxplay
         command next;
         next.type = command::kind::picture_changed;
         impl->push(std::move(next));
+    }
+
+    void remote_control::set_clipboard_text(std::string utf8)
+    {
+        std::scoped_lock lock{impl->clipboard_mutex};
+        if (impl->pasteboard)
+        {
+            impl->pasteboard->set_text(std::move(utf8));
+        }
+    }
+
+    void remote_control::set_clipboard_image(std::vector<std::uint8_t> bytes, std::string uti)
+    {
+        std::scoped_lock lock{impl->clipboard_mutex};
+        if (impl->pasteboard)
+        {
+            impl->pasteboard->set_image(std::move(bytes), std::move(uti));
+        }
     }
 }

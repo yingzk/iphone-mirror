@@ -37,6 +37,8 @@ export namespace uxplay
         // Image is kept once it was fetched for a phone that lacked it
         // (empty: it is fetched each time one does).
         bool remote_control = false;
+        // Bidirectional clipboard sync with the phone while remote control is ready.
+        bool clipboard_sync = true;
         std::filesystem::path control_cache;
     };
 
@@ -124,6 +126,8 @@ export namespace uxplay
         // session with it runs while this is wanted and a stream is shown.
         // Why it cannot is told to the user in a notification and to the log.
         void set_remote_control(bool wanted);
+        // Bidirectional clipboard sync with the phone (on / off).
+        void set_clipboard_sync(bool enabled);
         // a stream is on screen
         [[nodiscard]] bool showing_video() const;
 
