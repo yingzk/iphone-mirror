@@ -1970,12 +1970,10 @@ namespace uxplay
         item(menu_mode_quality, ui_text::mode_quality);
         item(menu_mode_balanced, ui_text::mode_balanced);
         item(menu_mode_performance, ui_text::mode_performance);
-        item(menu_mode_latency, ui_text::mode_latency);
         performance_mode const current_mode = mode.load();
-        CheckMenuRadioItem(menu, menu_mode_quality, menu_mode_latency,
+        CheckMenuRadioItem(menu, menu_mode_quality, menu_mode_performance,
                            current_mode == performance_mode::quality       ? menu_mode_quality
                            : current_mode == performance_mode::performance ? menu_mode_performance
-                           : current_mode == performance_mode::latency     ? menu_mode_latency
                                                                            : menu_mode_balanced,
                            MF_BYCOMMAND);
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
@@ -2001,7 +1999,6 @@ namespace uxplay
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
         item(menu_autostart, ui_text::start_with_windows, {}, autostart.load());
         item(menu_open_log, ui_text::open_log, {}, false, log_available.load());
-        item(menu_check_for_updates, ui_text::check_for_updates);
         item(menu_about, ui_text::about);
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
         item(menu_exit, ui_text::exit);

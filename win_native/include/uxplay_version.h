@@ -14,14 +14,14 @@
 #define UXPLAY_VERSION_H
 
 /* shown to the user; also the default receiver name on the iPhone */
-#define UXPLAY_PRODUCT_NAME "MirrorDock"
+#define UXPLAY_PRODUCT_NAME "iPhoneMirror"
 /* executable, log and crash-record files (the resource compiler does not
    join string literals, hence the names written out) */
 #define UXPLAY_PRODUCT_FILE_NAME "mirror_dock"
 #define UXPLAY_EXECUTABLE_NAME "mirror_dock.exe"
-#define UXPLAY_FILE_DESCRIPTION "MirrorDock screen mirroring receiver"
-#define UXPLAY_COMPANY_NAME "MirrorDock open-source project"
-#define UXPLAY_COPYRIGHT "UxPlay authors and MirrorDock contributors. GPL-3.0-or-later."
+#define UXPLAY_FILE_DESCRIPTION "iPhoneMirror screen mirroring receiver"
+#define UXPLAY_COMPANY_NAME "iPhoneMirror"
+#define UXPLAY_COPYRIGHT "UxPlay authors and iPhoneMirror contributors. GPL-3.0-or-later."
 /* the name up to 1.6: its settings key and its log folder are taken over once */
 #define UXPLAY_LEGACY_PRODUCT_NAME "UxPlay"
 

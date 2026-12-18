@@ -769,7 +769,7 @@ namespace uxplay
               L"Toujours en cours d’exécution en arrière-plan",
               L"Vẫn đang chạy trong nền",
               L"ยังทำงานอยู่เบื้องหลัง",
-              L"MirrorDock продолжает работать в фоне"}},
+              L"iPhoneMirror продолжает работать в фоне"}},
             {ui_text::still_running_text,
              {L"可從通知區域的圖示結束程式。",
               L"可从通知区域的图标退出程序。",
@@ -1222,17 +1222,17 @@ namespace uxplay
               L"ไม่สามารถบันทึกลงคลังภาพ iPhone ได้: {}",
               L"Не удалось сохранить в медиатеку iPhone: {}"}},
             {ui_text::companion_missing_title,
-             {L"iPhone 上尚未安裝 MirrorDock Helper",
-              L"iPhone 上还没有安装 MirrorDock Helper",
-              L"MirrorDock Helper is not installed on the iPhone",
-              L"iPhone に MirrorDock Helper がインストールされていません",
-              L"iPhone에 MirrorDock Helper가 설치되어 있지 않습니다",
-              L"MirrorDock Helper no está instalado en el iPhone",
-              L"MirrorDock Helper ist auf dem iPhone nicht installiert",
-              L"MirrorDock Helper n’est pas installé sur l’iPhone",
-              L"MirrorDock Helper chưa được cài trên iPhone",
-              L"ยังไม่ได้ติดตั้ง MirrorDock Helper บน iPhone",
-              L"MirrorDock Helper не установлен на iPhone"}},
+             {L"iPhone 上尚未安裝 iPhoneMirror Helper",
+              L"iPhone 上还没有安装 iPhoneMirror Helper",
+              L"iPhoneMirror Helper is not installed on the iPhone",
+              L"iPhone に iPhoneMirror Helper がインストールされていません",
+              L"iPhone에 iPhoneMirror Helper가 설치되어 있지 않습니다",
+              L"iPhoneMirror Helper no está instalado en el iPhone",
+              L"iPhoneMirror Helper ist auf dem iPhone nicht installiert",
+              L"iPhoneMirror Helper n’est pas installé sur l’iPhone",
+              L"iPhoneMirror Helper chưa được cài trên iPhone",
+              L"ยังไม่ได้ติดตั้ง iPhoneMirror Helper บน iPhone",
+              L"iPhoneMirror Helper не установлен на iPhone"}},
             {ui_text::companion_missing_text,
              {L"請依「關於」視窗裡的說明安裝一次。",
               L"请按“关于”窗口里的说明安装一次。",
@@ -1258,35 +1258,35 @@ namespace uxplay
               L"แอปเสริมสำหรับ iPhone",
               L"Приложение для iPhone"}},
             {ui_text::companion_guide_text,
-             {L"MirrorDock Helper 讓拖入的圖片和影片存進 iPhone 相簿，並讓電腦輸入法打出的字直接上屏。\n\n1. 在專案的 Releases 頁下載 ios_companion 的未簽署 IPA（由 GitHub Actions 自動編譯）。\n2. 用 Sideloadly 或 AltStore 以你的 Apple ID 簽署並安裝到 iPhone；免費帳號每 7 天要重新簽署一次。\n3. 在 iPhone 的「設定 › 通用 › 鍵盤 › 鍵盤 › 新增鍵盤」加入 MirrorDock 鍵盤，並開啟「允許完全取用」。\n4. 第一次拖入檔案時，在手機上允許取用相簿。",
-              L"MirrorDock Helper 让拖入的图片和视频存进 iPhone 相册，并让电脑输入法打出的字直接上屏。\n\n1. 在项目的 Releases 页下载 ios_companion 的未签名 IPA（由 GitHub Actions 自动编译）。\n2. 用 Sideloadly 或 AltStore 以你的 Apple ID 签名并安装到 iPhone；免费账号每 7 天要重新签名一次。\n3. 在 iPhone 的“设置 › 通用 › 键盘 › 键盘 › 添加新键盘”加入 MirrorDock 键盘，并打开“允许完全访问”。\n4. 第一次拖入文件时，在手机上允许访问相册。",
-              L"MirrorDock Helper saves dropped pictures and videos to the iPhone photo library and lets text "
+             {L"iPhoneMirror Helper 讓拖入的圖片和影片存進 iPhone 相簿，並讓電腦輸入法打出的字直接上屏。\n\n1. 在專案的 Releases 頁下載 ios_companion 的未簽署 IPA（由 GitHub Actions 自動編譯）。\n2. 用 Sideloadly 或 AltStore 以你的 Apple ID 簽署並安裝到 iPhone；免費帳號每 7 天要重新簽署一次。\n3. 在 iPhone 的「設定 › 通用 › 鍵盤 › 鍵盤 › 新增鍵盤」加入 iPhoneMirror 鍵盤，並開啟「允許完全取用」。\n4. 第一次拖入檔案時，在手機上允許取用相簿。",
+              L"iPhoneMirror Helper 让拖入的图片和视频存进 iPhone 相册，并让电脑输入法打出的字直接上屏。\n\n1. 在项目的 Releases 页下载 ios_companion 的未签名 IPA（由 GitHub Actions 自动编译）。\n2. 用 Sideloadly 或 AltStore 以你的 Apple ID 签名并安装到 iPhone；免费账号每 7 天要重新签名一次。\n3. 在 iPhone 的“设置 › 通用 › 键盘 › 键盘 › 添加新键盘”加入 iPhoneMirror 键盘，并打开“允许完全访问”。\n4. 第一次拖入文件时，在手机上允许访问相册。",
+              L"iPhoneMirror Helper saves dropped pictures and videos to the iPhone photo library and lets text "
               L"composed with this PC's input method go straight to the iPhone.\n\n1. Download the unsigned "
               L"ios_companion IPA from the project's Releases page (built by GitHub Actions).\n2. Sign and install it "
               L"with Sideloadly or AltStore using your Apple ID; a free account has to sign it again every 7 days.\n"
-              L"3. Add the MirrorDock keyboard in Settings › General › Keyboard › Keyboards › Add New Keyboard on "
+              L"3. Add the iPhoneMirror keyboard in Settings › General › Keyboard › Keyboards › Add New Keyboard on "
               L"the iPhone and turn on Allow Full Access.\n4. The first time a file is dropped, allow access to "
               L"Photos on the iPhone.",
-              L"MirrorDock Helper は、ドロップした画像や動画を iPhone の写真に保存し、PC の入力メソッドで入力した文字をそのまま iPhone に送ります。\n\n1. プロジェクトの Releases ページから ios_companion の未署名 IPA をダウンロードします（GitHub Actions が自動でビルドします）。\n2. Sideloadly または AltStore で Apple ID を使って署名し、iPhone にインストールします。無料アカウントは 7 日ごとに再署名が必要です。\n3. iPhone の「設定 › 一般 › キーボード › キーボード › 新しいキーボードを追加」で MirrorDock キーボードを追加し、「フルアクセスを許可」をオンにします。\n4. 初めてファイルをドロップしたときに、iPhone で写真へのアクセスを許可します。",
-              L"MirrorDock Helper는 끌어다 놓은 사진과 동영상을 iPhone 사진 보관함에 저장하고, PC 입력기로 조합한 글자를 iPhone에 바로 보냅니다.\n\n1. 프로젝트의 Releases 페이지에서 ios_companion의 서명되지 않은 IPA를 내려받습니다(GitHub Actions가 자동으로 빌드).\n2. Sideloadly 또는 AltStore로 Apple ID를 사용해 서명하고 iPhone에 설치합니다. 무료 계정은 7일마다 다시 서명해야 합니다.\n3. iPhone의 설정 › 일반 › 키보드 › 키보드 › 새 키보드 추가에서 MirrorDock 키보드를 추가하고 ‘전체 접근 허용’을 켭니다.\n4. 처음 파일을 끌어다 놓을 때 iPhone에서 사진 접근을 허용합니다.",
-              L"MirrorDock Helper guarda las imágenes y vídeos arrastrados en la fototeca del iPhone y envía directamente al iPhone el texto compuesto con el método de entrada de este PC.\n\n1. Descargue el IPA sin firmar de ios_companion desde la página de Releases del proyecto (lo compila GitHub Actions).\n2. Fírmelo e instálelo con Sideloadly o AltStore usando su Apple ID; una cuenta gratuita debe volver a firmarlo cada 7 días.\n3. Añada el teclado MirrorDock en Ajustes › General › Teclado › Teclados › Añadir teclado nuevo en el iPhone y active Permitir acceso completo.\n4. La primera vez que se suelte un archivo, permita el acceso a Fotos en el iPhone.",
-              L"MirrorDock Helper speichert abgelegte Bilder und Videos in der iPhone-Fotomediathek und sendet mit der Eingabemethode dieses PCs verfassten Text direkt an das iPhone.\n\n1. Laden Sie das unsignierte ios_companion-IPA von der Releases-Seite des Projekts herunter (von GitHub Actions gebaut).\n2. Signieren und installieren Sie es mit Sideloadly oder AltStore und Ihrer Apple ID; ein kostenloses Konto muss es alle 7 Tage neu signieren.\n3. Fügen Sie auf dem iPhone unter Einstellungen › Allgemein › Tastatur › Tastaturen › Neue Tastatur hinzufügen die MirrorDock-Tastatur hinzu und schalten Sie „Vollständiger Zugriff“ ein.\n4. Erlauben Sie beim ersten Ablegen einer Datei auf dem iPhone den Zugriff auf Fotos.",
-              L"MirrorDock Helper enregistre les images et vidéos déposées dans la photothèque de l’iPhone et envoie directement à l’iPhone le texte composé avec la méthode de saisie de ce PC.\n\n1. Téléchargez l’IPA non signé d’ios_companion depuis la page Releases du projet (compilé par GitHub Actions).\n2. Signez-le et installez-le avec Sideloadly ou AltStore à l’aide de votre identifiant Apple ; un compte gratuit doit être signé à nouveau tous les 7 jours.\n3. Ajoutez le clavier MirrorDock dans Réglages › Général › Clavier › Claviers › Ajouter un clavier sur l’iPhone et activez Autoriser l’accès complet.\n4. La première fois qu’un fichier est déposé, autorisez l’accès aux Photos sur l’iPhone.",
-              L"MirrorDock Helper lưu ảnh và video được thả vào thư viện ảnh iPhone, đồng thời gửi thẳng lên iPhone chữ do bộ gõ của máy tính này soạn.\n\n1. Tải IPA chưa ký của ios_companion từ trang Releases của dự án (do GitHub Actions biên dịch).\n2. Ký và cài bằng Sideloadly hoặc AltStore với Apple ID của bạn; tài khoản miễn phí phải ký lại mỗi 7 ngày.\n3. Thêm bàn phím MirrorDock trong Cài đặt › Cài đặt chung › Bàn phím › Bàn phím › Thêm bàn phím mới trên iPhone và bật Cho phép truy cập đầy đủ.\n4. Lần đầu thả tệp, hãy cho phép truy cập Ảnh trên iPhone.",
-              L"MirrorDock Helper บันทึกรูปภาพและวิดีโอที่ลากวางลงคลังภาพ iPhone และส่งข้อความที่พิมพ์ด้วยวิธีป้อนข้อมูลของคอมพิวเตอร์นี้ไปยัง iPhone โดยตรง\n\n1. ดาวน์โหลด IPA ที่ยังไม่ได้ลงนามของ ios_companion จากหน้า Releases ของโปรเจกต์ (สร้างโดย GitHub Actions)\n2. ลงนามและติดตั้งด้วย Sideloadly หรือ AltStore โดยใช้ Apple ID ของคุณ บัญชีฟรีต้องลงนามใหม่ทุก 7 วัน\n3. เพิ่มแป้นพิมพ์ MirrorDock ใน การตั้งค่า › ทั่วไป › แป้นพิมพ์ › แป้นพิมพ์ › เพิ่มแป้นพิมพ์ใหม่ บน iPhone แล้วเปิด อนุญาตให้เข้าถึงทั้งหมด\n4. ครั้งแรกที่วางไฟล์ ให้อนุญาตการเข้าถึงรูปภาพบน iPhone",
-              L"MirrorDock Helper сохраняет перетащенные изображения и видео в медиатеку iPhone и отправляет на iPhone текст, набранный методом ввода этого ПК.\n\n1. Скачайте неподписанный IPA ios_companion со страницы Releases проекта (его собирает GitHub Actions).\n2. Подпишите и установите его через Sideloadly или AltStore со своим Apple ID; бесплатный аккаунт нужно переподписывать каждые 7 дней.\n3. Добавьте клавиатуру MirrorDock в «Настройки › Основные › Клавиатура › Клавиатуры › Новые клавиатуры» на iPhone и включите «Разрешить полный доступ».\n4. При первом перетаскивании файла разрешите доступ к Фото на iPhone."}},
+              L"iPhoneMirror Helper は、ドロップした画像や動画を iPhone の写真に保存し、PC の入力メソッドで入力した文字をそのまま iPhone に送ります。\n\n1. プロジェクトの Releases ページから ios_companion の未署名 IPA をダウンロードします（GitHub Actions が自動でビルドします）。\n2. Sideloadly または AltStore で Apple ID を使って署名し、iPhone にインストールします。無料アカウントは 7 日ごとに再署名が必要です。\n3. iPhone の「設定 › 一般 › キーボード › キーボード › 新しいキーボードを追加」で iPhoneMirror キーボードを追加し、「フルアクセスを許可」をオンにします。\n4. 初めてファイルをドロップしたときに、iPhone で写真へのアクセスを許可します。",
+              L"iPhoneMirror Helper는 끌어다 놓은 사진과 동영상을 iPhone 사진 보관함에 저장하고, PC 입력기로 조합한 글자를 iPhone에 바로 보냅니다.\n\n1. 프로젝트의 Releases 페이지에서 ios_companion의 서명되지 않은 IPA를 내려받습니다(GitHub Actions가 자동으로 빌드).\n2. Sideloadly 또는 AltStore로 Apple ID를 사용해 서명하고 iPhone에 설치합니다. 무료 계정은 7일마다 다시 서명해야 합니다.\n3. iPhone의 설정 › 일반 › 키보드 › 키보드 › 새 키보드 추가에서 iPhoneMirror 키보드를 추가하고 ‘전체 접근 허용’을 켭니다.\n4. 처음 파일을 끌어다 놓을 때 iPhone에서 사진 접근을 허용합니다.",
+              L"iPhoneMirror Helper guarda las imágenes y vídeos arrastrados en la fototeca del iPhone y envía directamente al iPhone el texto compuesto con el método de entrada de este PC.\n\n1. Descargue el IPA sin firmar de ios_companion desde la página de Releases del proyecto (lo compila GitHub Actions).\n2. Fírmelo e instálelo con Sideloadly o AltStore usando su Apple ID; una cuenta gratuita debe volver a firmarlo cada 7 días.\n3. Añada el teclado iPhoneMirror en Ajustes › General › Teclado › Teclados › Añadir teclado nuevo en el iPhone y active Permitir acceso completo.\n4. La primera vez que se suelte un archivo, permita el acceso a Fotos en el iPhone.",
+              L"iPhoneMirror Helper speichert abgelegte Bilder und Videos in der iPhone-Fotomediathek und sendet mit der Eingabemethode dieses PCs verfassten Text direkt an das iPhone.\n\n1. Laden Sie das unsignierte ios_companion-IPA von der Releases-Seite des Projekts herunter (von GitHub Actions gebaut).\n2. Signieren und installieren Sie es mit Sideloadly oder AltStore und Ihrer Apple ID; ein kostenloses Konto muss es alle 7 Tage neu signieren.\n3. Fügen Sie auf dem iPhone unter Einstellungen › Allgemein › Tastatur › Tastaturen › Neue Tastatur hinzufügen die iPhoneMirror-Tastatur hinzu und schalten Sie „Vollständiger Zugriff“ ein.\n4. Erlauben Sie beim ersten Ablegen einer Datei auf dem iPhone den Zugriff auf Fotos.",
+              L"iPhoneMirror Helper enregistre les images et vidéos déposées dans la photothèque de l’iPhone et envoie directement à l’iPhone le texte composé avec la méthode de saisie de ce PC.\n\n1. Téléchargez l’IPA non signé d’ios_companion depuis la page Releases du projet (compilé par GitHub Actions).\n2. Signez-le et installez-le avec Sideloadly ou AltStore à l’aide de votre identifiant Apple ; un compte gratuit doit être signé à nouveau tous les 7 jours.\n3. Ajoutez le clavier iPhoneMirror dans Réglages › Général › Clavier › Claviers › Ajouter un clavier sur l’iPhone et activez Autoriser l’accès complet.\n4. La première fois qu’un fichier est déposé, autorisez l’accès aux Photos sur l’iPhone.",
+              L"iPhoneMirror Helper lưu ảnh và video được thả vào thư viện ảnh iPhone, đồng thời gửi thẳng lên iPhone chữ do bộ gõ của máy tính này soạn.\n\n1. Tải IPA chưa ký của ios_companion từ trang Releases của dự án (do GitHub Actions biên dịch).\n2. Ký và cài bằng Sideloadly hoặc AltStore với Apple ID của bạn; tài khoản miễn phí phải ký lại mỗi 7 ngày.\n3. Thêm bàn phím iPhoneMirror trong Cài đặt › Cài đặt chung › Bàn phím › Bàn phím › Thêm bàn phím mới trên iPhone và bật Cho phép truy cập đầy đủ.\n4. Lần đầu thả tệp, hãy cho phép truy cập Ảnh trên iPhone.",
+              L"iPhoneMirror Helper บันทึกรูปภาพและวิดีโอที่ลากวางลงคลังภาพ iPhone และส่งข้อความที่พิมพ์ด้วยวิธีป้อนข้อมูลของคอมพิวเตอร์นี้ไปยัง iPhone โดยตรง\n\n1. ดาวน์โหลด IPA ที่ยังไม่ได้ลงนามของ ios_companion จากหน้า Releases ของโปรเจกต์ (สร้างโดย GitHub Actions)\n2. ลงนามและติดตั้งด้วย Sideloadly หรือ AltStore โดยใช้ Apple ID ของคุณ บัญชีฟรีต้องลงนามใหม่ทุก 7 วัน\n3. เพิ่มแป้นพิมพ์ iPhoneMirror ใน การตั้งค่า › ทั่วไป › แป้นพิมพ์ › แป้นพิมพ์ › เพิ่มแป้นพิมพ์ใหม่ บน iPhone แล้วเปิด อนุญาตให้เข้าถึงทั้งหมด\n4. ครั้งแรกที่วางไฟล์ ให้อนุญาตการเข้าถึงรูปภาพบน iPhone",
+              L"iPhoneMirror Helper сохраняет перетащенные изображения и видео в медиатеку iPhone и отправляет на iPhone текст, набранный методом ввода этого ПК.\n\n1. Скачайте неподписанный IPA ios_companion со страницы Releases проекта (его собирает GitHub Actions).\n2. Подпишите и установите его через Sideloadly или AltStore со своим Apple ID; бесплатный аккаунт нужно переподписывать каждые 7 дней.\n3. Добавьте клавиатуру iPhoneMirror в «Настройки › Основные › Клавиатура › Клавиатуры › Новые клавиатуры» на iPhone и включите «Разрешить полный доступ».\n4. При первом перетаскивании файла разрешите доступ к Фото на iPhone."}},
             {ui_text::text_keyboard_hint,
-             {L"請在手機上切到 MirrorDock 鍵盤",
-              L"请在手机上切到 MirrorDock 键盘",
-              L"Switch to the MirrorDock keyboard on the iPhone",
-              L"iPhone で MirrorDock キーボードに切り替えてください",
-              L"iPhone에서 MirrorDock 키보드로 전환하세요",
-              L"Cambie al teclado MirrorDock en el iPhone",
-              L"Wechseln Sie auf dem iPhone zur MirrorDock-Tastatur",
-              L"Passez au clavier MirrorDock sur l’iPhone",
-              L"Hãy chuyển sang bàn phím MirrorDock trên iPhone",
-              L"เปลี่ยนเป็นแป้นพิมพ์ MirrorDock บน iPhone",
-              L"Переключитесь на клавиатуру MirrorDock на iPhone"}},
+             {L"請在手機上切到 iPhoneMirror 鍵盤",
+              L"请在手机上切到 iPhoneMirror 键盘",
+              L"Switch to the iPhoneMirror keyboard on the iPhone",
+              L"iPhone で iPhoneMirror キーボードに切り替えてください",
+              L"iPhone에서 iPhoneMirror 키보드로 전환하세요",
+              L"Cambie al teclado iPhoneMirror en el iPhone",
+              L"Wechseln Sie auf dem iPhone zur iPhoneMirror-Tastatur",
+              L"Passez au clavier iPhoneMirror sur l’iPhone",
+              L"Hãy chuyển sang bàn phím iPhoneMirror trên iPhone",
+              L"เปลี่ยนเป็นแป้นพิมพ์ iPhoneMirror บน iPhone",
+              L"Переключитесь на клавиатуру iPhoneMirror на iPhone"}},
             // update check: menu and notification
             {ui_text::check_for_updates,
              {L"檢查更新…",
@@ -1301,17 +1301,17 @@ namespace uxplay
               L"ตรวจหาการอัปเดต…",
               L"Проверить наличие обновлений…"}},
             {ui_text::update_available,
-             {L"MirrorDock {} 已推出",
-              L"MirrorDock {} 已发布",
-              L"MirrorDock {} is available",
-              L"MirrorDock {} が利用できます",
-              L"MirrorDock {} 버전이 출시되었습니다",
-              L"MirrorDock {} ya está disponible",
-              L"MirrorDock {} ist verfügbar",
-              L"MirrorDock {} est disponible",
-              L"Đã có MirrorDock {}",
-              L"MirrorDock {} ออกแล้ว",
-              L"Доступна новая версия MirrorDock {}"}},
+             {L"iPhoneMirror {} 已推出",
+              L"iPhoneMirror {} 已发布",
+              L"iPhoneMirror {} is available",
+              L"iPhoneMirror {} が利用できます",
+              L"iPhoneMirror {} 버전이 출시되었습니다",
+              L"iPhoneMirror {} ya está disponible",
+              L"iPhoneMirror {} ist verfügbar",
+              L"iPhoneMirror {} est disponible",
+              L"Đã có iPhoneMirror {}",
+              L"iPhoneMirror {} ออกแล้ว",
+              L"Доступна новая версия iPhoneMirror {}"}},
             {ui_text::update_available_text,
              {L"你目前是 {}。點此查看更新內容。",
               L"你当前是 {}。点击此处查看更新内容。",
@@ -1326,17 +1326,17 @@ namespace uxplay
               L"У вас версия {}. Нажмите, чтобы узнать, что нового."}},
             // About window: frame and first page
             {ui_text::about_title,
-             {L"關於 MirrorDock",
-              L"关于 MirrorDock",
-              L"About MirrorDock",
-              L"MirrorDock のバージョン情報",
-              L"MirrorDock 정보",
-              L"Acerca de MirrorDock",
-              L"Info zu MirrorDock",
-              L"À propos de MirrorDock",
-              L"Giới thiệu về MirrorDock",
-              L"เกี่ยวกับ MirrorDock",
-              L"О программе MirrorDock"}},
+             {L"關於 iPhoneMirror",
+              L"关于 iPhoneMirror",
+              L"About iPhoneMirror",
+              L"iPhoneMirror のバージョン情報",
+              L"iPhoneMirror 정보",
+              L"Acerca de iPhoneMirror",
+              L"Info zu iPhoneMirror",
+              L"À propos de iPhoneMirror",
+              L"Giới thiệu về iPhoneMirror",
+              L"เกี่ยวกับ iPhoneMirror",
+              L"О программе iPhoneMirror"}},
             {ui_text::about_tab_overview,
              {L"關於",
               L"关于",
@@ -1427,23 +1427,23 @@ namespace uxplay
               L"Свободное программное обеспечение на условиях лицензии GNU General Public License версии 3. Пост"
               L"роено на ядре протокола AirPlay из UxPlay {}."}},
             {ui_text::about_trademarks,
-             {L"AirPlay、iPhone 與 iPad 是 Apple Inc. 的商標。MirrorDock 是獨立的開放原始碼專案，與 Apple 沒有任何關係。",
-              L"AirPlay、iPhone 和 iPad 是 Apple Inc. 的商标。MirrorDock 是独立的开源项目，与 Apple 没有任何关联。",
-              L"AirPlay, iPhone and iPad are trademarks of Apple Inc. MirrorDock is an independent open-source p"
+             {L"AirPlay、iPhone 與 iPad 是 Apple Inc. 的商標。iPhoneMirror 是獨立的開放原始碼專案，與 Apple 沒有任何關係。",
+              L"AirPlay、iPhone 和 iPad 是 Apple Inc. 的商标。iPhoneMirror 是独立的开源项目，与 Apple 没有任何关联。",
+              L"AirPlay, iPhone and iPad are trademarks of Apple Inc. iPhoneMirror is an independent open-source p"
               L"roject and is not affiliated with Apple.",
-              L"AirPlay、iPhone、iPad は Apple Inc. の商標です。MirrorDock は独立したオープンソースプロジェクトであり、Apple とは関係ありません。",
-              L"AirPlay, iPhone, iPad는 Apple Inc.의 상표입니다. MirrorDock은 독립적인 오픈 소스 프로젝트이며 Apple과 아무런 관련이 없습니다.",
-              L"AirPlay, iPhone y iPad son marcas comerciales de Apple Inc. MirrorDock es un proyecto independie"
+              L"AirPlay、iPhone、iPad は Apple Inc. の商標です。iPhoneMirror は独立したオープンソースプロジェクトであり、Apple とは関係ありません。",
+              L"AirPlay, iPhone, iPad는 Apple Inc.의 상표입니다. iPhoneMirror은 독립적인 오픈 소스 프로젝트이며 Apple과 아무런 관련이 없습니다.",
+              L"AirPlay, iPhone y iPad son marcas comerciales de Apple Inc. iPhoneMirror es un proyecto independie"
               L"nte de código abierto y no está afiliado a Apple.",
-              L"AirPlay, iPhone und iPad sind Marken von Apple Inc. MirrorDock ist ein unabhängiges Open-Source-"
+              L"AirPlay, iPhone und iPad sind Marken von Apple Inc. iPhoneMirror ist ein unabhängiges Open-Source-"
               L"Projekt und steht in keiner Verbindung zu Apple.",
-              L"AirPlay, iPhone et iPad sont des marques d’Apple Inc. MirrorDock est un projet open source indép"
+              L"AirPlay, iPhone et iPad sont des marques d’Apple Inc. iPhoneMirror est un projet open source indép"
               L"endant, sans lien avec Apple.",
-              L"AirPlay, iPhone và iPad là nhãn hiệu của Apple Inc. MirrorDock là một dự án mã nguồn mở độc lập "
+              L"AirPlay, iPhone và iPad là nhãn hiệu của Apple Inc. iPhoneMirror là một dự án mã nguồn mở độc lập "
               L"và không liên kết với Apple.",
-              L"AirPlay, iPhone และ iPad เป็นเครื่องหมายการค้าของ Apple Inc. MirrorDock เป็นโครงการโอเพนซอร์สอิส"
+              L"AirPlay, iPhone และ iPad เป็นเครื่องหมายการค้าของ Apple Inc. iPhoneMirror เป็นโครงการโอเพนซอร์สอิส"
               L"ระ และไม่มีส่วนเกี่ยวข้องกับ Apple",
-              L"AirPlay, iPhone и iPad являются товарными знаками Apple Inc. MirrorDock — независимый проект с о"
+              L"AirPlay, iPhone и iPad являются товарными знаками Apple Inc. iPhoneMirror — независимый проект с о"
               L"ткрытым исходным кодом, не связанный с Apple."}},
             {ui_text::about_updates,
              {L"更新",
@@ -1482,17 +1482,17 @@ namespace uxplay
               L"กำลังตรวจหาการอัปเดต…",
               L"Проверка наличия обновлений…"}},
             {ui_text::update_up_to_date,
-             {L"MirrorDock 已是最新版本",
-              L"MirrorDock 已是最新版本",
-              L"MirrorDock is up to date",
-              L"MirrorDock は最新バージョンです",
-              L"MirrorDock은 최신 버전입니다",
-              L"MirrorDock está actualizado",
-              L"MirrorDock ist auf dem neuesten Stand",
-              L"MirrorDock est à jour",
-              L"MirrorDock đã là phiên bản mới nhất",
-              L"MirrorDock เป็นรุ่นล่าสุดแล้ว",
-              L"У вас последняя версия MirrorDock"}},
+             {L"iPhoneMirror 已是最新版本",
+              L"iPhoneMirror 已是最新版本",
+              L"iPhoneMirror is up to date",
+              L"iPhoneMirror は最新バージョンです",
+              L"iPhoneMirror은 최신 버전입니다",
+              L"iPhoneMirror está actualizado",
+              L"iPhoneMirror ist auf dem neuesten Stand",
+              L"iPhoneMirror est à jour",
+              L"iPhoneMirror đã là phiên bản mới nhất",
+              L"iPhoneMirror เป็นรุ่นล่าสุดแล้ว",
+              L"У вас последняя версия iPhoneMirror"}},
             {ui_text::update_released,
              {L"{} 發布 · 你目前是 {}",
               L"{} 发布 · 你当前是 {}",
@@ -1609,30 +1609,30 @@ namespace uxplay
               L"ตรวจหาการอัปเดตโดยอัตโนมัติ",
               L"Автоматически проверять наличие обновлений"}},
             {ui_text::update_automatic_note,
-             {L"MirrorDock 每天向 GitHub 詢問一次最新版本。不會送出任何關於你或這台電腦的資料；使用計量付費連線，或電腦經由 iPhone 的行動數據上網時，不會自動檢查。",
-              L"MirrorDock 每天向 GitHub 询问一次最新版本。不会发送任何关于你或这台电脑的信息；使用按流量计费的连接，或电脑通过 iPhone 的手机流量上网时，不会自动检查。",
-              L"Once a day MirrorDock asks GitHub which release is the newest. Nothing about you or this PC is s"
+             {L"iPhoneMirror 每天向 GitHub 詢問一次最新版本。不會送出任何關於你或這台電腦的資料；使用計量付費連線，或電腦經由 iPhone 的行動數據上網時，不會自動檢查。",
+              L"iPhoneMirror 每天向 GitHub 询问一次最新版本。不会发送任何关于你或这台电脑的信息；使用按流量计费的连接，或电脑通过 iPhone 的手机流量上网时，不会自动检查。",
+              L"Once a day iPhoneMirror asks GitHub which release is the newest. Nothing about you or this PC is s"
               L"ent, and no check is made over a metered connection or through the iPhone's mobile data.",
-              L"MirrorDock は 1 日に 1 回、最新バージョンを GitHub に問い合わせます。ユーザーやこの PC に関する情報は一切送信しません。従量制課金接続のときや、iPhone のモバ"
+              L"iPhoneMirror は 1 日に 1 回、最新バージョンを GitHub に問い合わせます。ユーザーやこの PC に関する情報は一切送信しません。従量制課金接続のときや、iPhone のモバ"
               L"イルデータ通信を経由しているときは、自動での確認を行いません。",
-              L"MirrorDock은 하루에 한 번 GitHub에서 최신 버전을 확인합니다. 사용자나 이 PC에 관한 정보는 전혀 보내지 않으며, 데이터 통신 연결을 사용 중이거나 iPho"
+              L"iPhoneMirror은 하루에 한 번 GitHub에서 최신 버전을 확인합니다. 사용자나 이 PC에 관한 정보는 전혀 보내지 않으며, 데이터 통신 연결을 사용 중이거나 iPho"
               L"ne의 셀룰러 데이터를 거칠 때는 자동으로 확인하지 않습니다.",
-              L"Una vez al día, MirrorDock pregunta a GitHub cuál es la versión más reciente. No se envía nada s"
+              L"Una vez al día, iPhoneMirror pregunta a GitHub cuál es la versión más reciente. No se envía nada s"
               L"obre usted ni sobre este equipo, y no se hace ninguna comprobación con una conexión de uso medid"
               L"o ni a través de los datos móviles del iPhone.",
-              L"Einmal täglich fragt MirrorDock bei GitHub nach der neuesten Version. Dabei wird nichts über Sie"
+              L"Einmal täglich fragt iPhoneMirror bei GitHub nach der neuesten Version. Dabei wird nichts über Sie"
               L" oder diesen PC übertragen, und über eine getaktete Verbindung oder die mobilen Daten des iPhone"
               L" wird nicht gesucht.",
-              L"Une fois par jour, MirrorDock demande à GitHub quelle est la dernière version. Rien n’est transm"
+              L"Une fois par jour, iPhoneMirror demande à GitHub quelle est la dernière version. Rien n’est transm"
               L"is à votre sujet ni au sujet de ce PC, et aucune recherche n’a lieu sur une connexion limitée ni"
               L" via les données mobiles de l’iPhone.",
-              L"Mỗi ngày một lần, MirrorDock hỏi GitHub xem bản phát hành nào là mới nhất. Không có thông tin nà"
+              L"Mỗi ngày một lần, iPhoneMirror hỏi GitHub xem bản phát hành nào là mới nhất. Không có thông tin nà"
               L"o về bạn hay máy tính này được gửi đi, và chương trình không kiểm tra qua kết nối bằng gói dữ li"
               L"ệu theo lưu lượng sử dụng hay qua dữ liệu di động của iPhone.",
-              L"MirrorDock จะถาม GitHub วันละครั้งว่ารุ่นล่าสุดคือรุ่นใด โดยไม่ส่งข้อมูลใด ๆ เกี่ยวกับคุณหรือคอม"
+              L"iPhoneMirror จะถาม GitHub วันละครั้งว่ารุ่นล่าสุดคือรุ่นใด โดยไม่ส่งข้อมูลใด ๆ เกี่ยวกับคุณหรือคอม"
               L"พิวเตอร์เครื่องนี้ และจะไม่ตรวจหาขณะใช้การเชื่อมต่อแบบคิดค่าบริการตามปริมาณข้อมูล หรือขณะออกอินเ"
               L"ทอร์เน็ตผ่านเน็ตมือถือของ iPhone",
-              L"Раз в день MirrorDock спрашивает у GitHub, какой выпуск самый новый. Никакие сведения о вас или "
+              L"Раз в день iPhoneMirror спрашивает у GitHub, какой выпуск самый новый. Никакие сведения о вас или "
               L"об этом компьютере не передаются. Проверка не выполняется, если подключение лимитное или компьют"
               L"ер расходует мобильный трафик iPhone."}},
             {ui_text::about_links,
@@ -1709,17 +1709,17 @@ namespace uxplay
               L"Тексты лицензий"}},
             // About window: "This PC" (score, groups, row labels, values, advice)
             {ui_text::score_title,
-             {L"這台電腦適不適合 MirrorDock",
-              L"这台电脑适不适合 MirrorDock",
-              L"How well this PC suits MirrorDock",
-              L"この PC と MirrorDock の相性",
-              L"이 PC의 MirrorDock 적합도",
-              L"¿Es este equipo adecuado para MirrorDock?",
-              L"So gut eignet sich dieser PC für MirrorDock",
-              L"Ce PC convient-il à MirrorDock ?",
-              L"Mức độ phù hợp của máy tính này với MirrorDock",
-              L"คอมพิวเตอร์เครื่องนี้เหมาะกับ MirrorDock แค่ไหน",
-              L"Насколько этот компьютер подходит для MirrorDock"}},
+             {L"這台電腦適不適合 iPhoneMirror",
+              L"这台电脑适不适合 iPhoneMirror",
+              L"How well this PC suits iPhoneMirror",
+              L"この PC と iPhoneMirror の相性",
+              L"이 PC의 iPhoneMirror 적합도",
+              L"¿Es este equipo adecuado para iPhoneMirror?",
+              L"So gut eignet sich dieser PC für iPhoneMirror",
+              L"Ce PC convient-il à iPhoneMirror ?",
+              L"Mức độ phù hợp của máy tính này với iPhoneMirror",
+              L"คอมพิวเตอร์เครื่องนี้เหมาะกับ iPhoneMirror แค่ไหน",
+              L"Насколько этот компьютер подходит для iPhoneMirror"}},
             {ui_text::score_details,
              {L"查看細項",
               L"查看详情",
@@ -1745,43 +1745,43 @@ namespace uxplay
               L"กำลังตรวจสอบคอมพิวเตอร์เครื่องนี้…",
               L"Проверка компьютера…"}},
             {ui_text::score_excellent,
-             {L"非常好。這台電腦很適合 MirrorDock。",
-              L"非常好。这台电脑很适合 MirrorDock。",
-              L"Excellent. This PC suits MirrorDock very well.",
-              L"非常に良好。この PC は MirrorDock にとても適しています。",
-              L"매우 좋음. 이 PC는 MirrorDock에 아주 잘 맞습니다.",
-              L"Excelente. Este equipo es muy adecuado para MirrorDock.",
-              L"Sehr gut. Dieser PC ist für MirrorDock bestens geeignet.",
-              L"Excellent. Ce PC convient très bien à MirrorDock.",
-              L"Xuất sắc. Máy tính này rất phù hợp với MirrorDock.",
-              L"ดีเยี่ยม คอมพิวเตอร์เครื่องนี้เหมาะกับ MirrorDock มาก",
-              L"Отлично. Этот компьютер прекрасно подходит для MirrorDock."}},
+             {L"非常好。這台電腦很適合 iPhoneMirror。",
+              L"非常好。这台电脑很适合 iPhoneMirror。",
+              L"Excellent. This PC suits iPhoneMirror very well.",
+              L"非常に良好。この PC は iPhoneMirror にとても適しています。",
+              L"매우 좋음. 이 PC는 iPhoneMirror에 아주 잘 맞습니다.",
+              L"Excelente. Este equipo es muy adecuado para iPhoneMirror.",
+              L"Sehr gut. Dieser PC ist für iPhoneMirror bestens geeignet.",
+              L"Excellent. Ce PC convient très bien à iPhoneMirror.",
+              L"Xuất sắc. Máy tính này rất phù hợp với iPhoneMirror.",
+              L"ดีเยี่ยม คอมพิวเตอร์เครื่องนี้เหมาะกับ iPhoneMirror มาก",
+              L"Отлично. Этот компьютер прекрасно подходит для iPhoneMirror."}},
             {ui_text::score_good,
-             {L"良好。MirrorDock 在這裡跑得順，只有少數地方可以更好。",
-              L"良好。MirrorDock 在这里运行顺畅，只有少数地方可以更好。",
-              L"Good. MirrorDock runs well here; a few things could be better.",
-              L"良好。MirrorDock は快適に動作しますが、改善できる点もいくつかあります。",
-              L"좋음. MirrorDock이 잘 동작하며, 몇 가지는 더 좋아질 수 있습니다.",
-              L"Bien. MirrorDock funciona con fluidez aquí; hay algunas cosas que podrían mejorar.",
-              L"Gut. MirrorDock läuft hier flüssig; ein paar Dinge ließen sich noch verbessern.",
-              L"Bien. MirrorDock fonctionne bien ici ; quelques points pourraient être améliorés.",
-              L"Tốt. MirrorDock chạy mượt trên máy tính này; còn vài điểm có thể cải thiện.",
-              L"ดี MirrorDock ทำงานได้ราบรื่นบนเครื่องนี้ มีเพียงบางจุดที่ยังดีขึ้นได้อีก",
-              L"Хорошо. MirrorDock работает здесь без затруднений, но кое-что можно улучшить."}},
+             {L"良好。iPhoneMirror 在這裡跑得順，只有少數地方可以更好。",
+              L"良好。iPhoneMirror 在这里运行顺畅，只有少数地方可以更好。",
+              L"Good. iPhoneMirror runs well here; a few things could be better.",
+              L"良好。iPhoneMirror は快適に動作しますが、改善できる点もいくつかあります。",
+              L"좋음. iPhoneMirror이 잘 동작하며, 몇 가지는 더 좋아질 수 있습니다.",
+              L"Bien. iPhoneMirror funciona con fluidez aquí; hay algunas cosas que podrían mejorar.",
+              L"Gut. iPhoneMirror läuft hier flüssig; ein paar Dinge ließen sich noch verbessern.",
+              L"Bien. iPhoneMirror fonctionne bien ici ; quelques points pourraient être améliorés.",
+              L"Tốt. iPhoneMirror chạy mượt trên máy tính này; còn vài điểm có thể cải thiện.",
+              L"ดี iPhoneMirror ทำงานได้ราบรื่นบนเครื่องนี้ มีเพียงบางจุดที่ยังดีขึ้นได้อีก",
+              L"Хорошо. iPhoneMirror работает здесь без затруднений, но кое-что можно улучшить."}},
             {ui_text::score_fair,
-             {L"普通。MirrorDock 可以用，但有些限制；請看標示出來的項目。",
-              L"一般。MirrorDock 可以使用，但有些限制；请看标出的项目。",
-              L"Fair. MirrorDock works here, with limits; see what is marked.",
-              L"普通。MirrorDock は動作しますが、制限があります。印の付いた項目を確認してください。",
-              L"보통. MirrorDock이 동작하지만 제약이 있습니다. 표시된 항목을 확인하세요.",
-              L"Aceptable. MirrorDock funciona aquí, con limitaciones; revise lo que está marcado.",
-              L"Befriedigend. MirrorDock funktioniert hier, allerdings mit Einschränkungen; beachten Sie die mar"
+             {L"普通。iPhoneMirror 可以用，但有些限制；請看標示出來的項目。",
+              L"一般。iPhoneMirror 可以使用，但有些限制；请看标出的项目。",
+              L"Fair. iPhoneMirror works here, with limits; see what is marked.",
+              L"普通。iPhoneMirror は動作しますが、制限があります。印の付いた項目を確認してください。",
+              L"보통. iPhoneMirror이 동작하지만 제약이 있습니다. 표시된 항목을 확인하세요.",
+              L"Aceptable. iPhoneMirror funciona aquí, con limitaciones; revise lo que está marcado.",
+              L"Befriedigend. iPhoneMirror funktioniert hier, allerdings mit Einschränkungen; beachten Sie die mar"
               L"kierten Zeilen.",
-              L"Passable. MirrorDock fonctionne ici, avec des limites ; voyez les lignes signalées.",
-              L"Trung bình. MirrorDock dùng được trên máy tính này nhưng có hạn chế; hãy xem các dòng được đánh "
+              L"Passable. iPhoneMirror fonctionne ici, avec des limites ; voyez les lignes signalées.",
+              L"Trung bình. iPhoneMirror dùng được trên máy tính này nhưng có hạn chế; hãy xem các dòng được đánh "
               L"dấu.",
-              L"พอใช้ MirrorDock ใช้งานบนเครื่องนี้ได้ แต่มีข้อจำกัด โปรดดูรายการที่ทำเครื่องหมายไว้",
-              L"Удовлетворительно. MirrorDock здесь работает, но с ограничениями: посмотрите отмеченные строки."}},
+              L"พอใช้ iPhoneMirror ใช้งานบนเครื่องนี้ได้ แต่มีข้อจำกัด โปรดดูรายการที่ทำเครื่องหมายไว้",
+              L"Удовлетворительно. iPhoneMirror здесь работает, но с ограничениями: посмотрите отмеченные строки."}},
             {ui_text::score_poor,
              {L"不理想。缺了重要的東西；請看標示出來的項目。",
               L"不理想。缺少重要的条件；请看标出的项目。",
@@ -2251,41 +2251,41 @@ namespace uxplay
               L"คิดค่าบริการตามปริมาณข้อมูล",
               L"лимитное подключение"}},
             {ui_text::value_firewall_allows,
-             {L"允許 iPhone 連到 MirrorDock",
-              L"允许 iPhone 连接 MirrorDock",
-              L"Lets the iPhone reach MirrorDock",
-              L"iPhone から MirrorDock への接続を許可しています",
-              L"iPhone이 MirrorDock에 연결하도록 허용함",
-              L"Permite que el iPhone llegue a MirrorDock",
-              L"Lässt das iPhone zu MirrorDock durch",
-              L"Laisse l’iPhone joindre MirrorDock",
-              L"Cho phép iPhone kết nối tới MirrorDock",
-              L"อนุญาตให้ iPhone เชื่อมต่อกับ MirrorDock",
-              L"Разрешает iPhone подключаться к MirrorDock"}},
+             {L"允許 iPhone 連到 iPhoneMirror",
+              L"允许 iPhone 连接 iPhoneMirror",
+              L"Lets the iPhone reach iPhoneMirror",
+              L"iPhone から iPhoneMirror への接続を許可しています",
+              L"iPhone이 iPhoneMirror에 연결하도록 허용함",
+              L"Permite que el iPhone llegue a iPhoneMirror",
+              L"Lässt das iPhone zu iPhoneMirror durch",
+              L"Laisse l’iPhone joindre iPhoneMirror",
+              L"Cho phép iPhone kết nối tới iPhoneMirror",
+              L"อนุญาตให้ iPhone เชื่อมต่อกับ iPhoneMirror",
+              L"Разрешает iPhone подключаться к iPhoneMirror"}},
             {ui_text::value_firewall_blocks,
-             {L"封鎖了 MirrorDock",
-              L"阻止了 MirrorDock",
-              L"Blocks MirrorDock",
-              L"MirrorDock をブロックしています",
-              L"MirrorDock을 차단함",
-              L"Bloquea MirrorDock",
-              L"Blockiert MirrorDock",
-              L"Bloque MirrorDock",
-              L"Đang chặn MirrorDock",
-              L"บล็อก MirrorDock อยู่",
-              L"Блокирует MirrorDock"}},
+             {L"封鎖了 iPhoneMirror",
+              L"阻止了 iPhoneMirror",
+              L"Blocks iPhoneMirror",
+              L"iPhoneMirror をブロックしています",
+              L"iPhoneMirror을 차단함",
+              L"Bloquea iPhoneMirror",
+              L"Blockiert iPhoneMirror",
+              L"Bloque iPhoneMirror",
+              L"Đang chặn iPhoneMirror",
+              L"บล็อก iPhoneMirror อยู่",
+              L"Блокирует iPhoneMirror"}},
             {ui_text::value_firewall_no_rule,
-             {L"沒有這份 MirrorDock 的規則",
-              L"没有这份 MirrorDock 的规则",
-              L"No rule for this copy of MirrorDock",
-              L"このフォルダーの MirrorDock には規則がありません",
-              L"이 폴더의 MirrorDock에 대한 규칙 없음",
-              L"Sin regla para esta copia de MirrorDock",
-              L"Keine Regel für diese Kopie von MirrorDock",
-              L"Aucune règle pour cette copie de MirrorDock",
-              L"Chưa có quy tắc cho bản MirrorDock này",
-              L"ไม่มีกฎสำหรับ MirrorDock ตัวนี้",
-              L"Нет правила для этой копии MirrorDock"}},
+             {L"沒有這份 iPhoneMirror 的規則",
+              L"没有这份 iPhoneMirror 的规则",
+              L"No rule for this copy of iPhoneMirror",
+              L"このフォルダーの iPhoneMirror には規則がありません",
+              L"이 폴더의 iPhoneMirror에 대한 규칙 없음",
+              L"Sin regla para esta copia de iPhoneMirror",
+              L"Keine Regel für diese Kopie von iPhoneMirror",
+              L"Aucune règle pour cette copie de iPhoneMirror",
+              L"Chưa có quy tắc cho bản iPhoneMirror này",
+              L"ไม่มีกฎสำหรับ iPhoneMirror ตัวนี้",
+              L"Нет правила для этой копии iPhoneMirror"}},
             {ui_text::value_firewall_off,
              {L"已關閉",
               L"已关闭",
@@ -2323,17 +2323,17 @@ namespace uxplay
               L"{} GB ว่าง {} GB",
               L"{} ГБ, свободно {} ГБ"}},
             {ui_text::value_in_use,
-             {L"MirrorDock 使用中",
-              L"MirrorDock 正在使用",
-              L"used by MirrorDock",
-              L"MirrorDock が使用中",
-              L"MirrorDock에서 사용 중",
-              L"en uso por MirrorDock",
-              L"von MirrorDock genutzt",
-              L"utilisé par MirrorDock",
-              L"MirrorDock đang dùng",
-              L"MirrorDock ใช้อยู่",
-              L"используется в MirrorDock"}},
+             {L"iPhoneMirror 使用中",
+              L"iPhoneMirror 正在使用",
+              L"used by iPhoneMirror",
+              L"iPhoneMirror が使用中",
+              L"iPhoneMirror에서 사용 중",
+              L"en uso por iPhoneMirror",
+              L"von iPhoneMirror genutzt",
+              L"utilisé par iPhoneMirror",
+              L"iPhoneMirror đang dùng",
+              L"iPhoneMirror ใช้อยู่",
+              L"используется в iPhoneMirror"}},
             {ui_text::value_decoding,
              {L"H.265：{} · H.264：{}",
               L"H.265：{} · H.264：{}",
@@ -2527,23 +2527,23 @@ namespace uxplay
               L"โหมดนักพัฒนาปิดอยู่",
               L"режим разработчика выключен"}},
             {ui_text::advice_windows,
-             {L"這個 Windows 版本比 MirrorDock 所針對的版本舊。更新 Windows 效果最好。",
-              L"这个 Windows 版本比 MirrorDock 所针对的版本旧。更新 Windows 效果最好。",
-              L"This Windows version is older than the ones MirrorDock is made for. Update Windows for the best "
+             {L"這個 Windows 版本比 iPhoneMirror 所針對的版本舊。更新 Windows 效果最好。",
+              L"这个 Windows 版本比 iPhoneMirror 所针对的版本旧。更新 Windows 效果最好。",
+              L"This Windows version is older than the ones iPhoneMirror is made for. Update Windows for the best "
               L"result.",
-              L"この Windows は、MirrorDock が対象としているバージョンより古いものです。快適に使うには、Windows をアップデートしてください。",
-              L"이 Windows 버전은 MirrorDock이 대상으로 하는 버전보다 오래되었습니다. 가장 좋은 결과를 얻으려면 Windows를 업데이트하세요.",
-              L"Esta versión de Windows es anterior a aquellas para las que está hecho MirrorDock. Actualice Win"
+              L"この Windows は、iPhoneMirror が対象としているバージョンより古いものです。快適に使うには、Windows をアップデートしてください。",
+              L"이 Windows 버전은 iPhoneMirror이 대상으로 하는 버전보다 오래되었습니다. 가장 좋은 결과를 얻으려면 Windows를 업데이트하세요.",
+              L"Esta versión de Windows es anterior a aquellas para las que está hecho iPhoneMirror. Actualice Win"
               L"dows para obtener el mejor resultado.",
-              L"Diese Windows-Version ist älter als die Versionen, für die MirrorDock entwickelt wurde. Aktualis"
+              L"Diese Windows-Version ist älter als die Versionen, für die iPhoneMirror entwickelt wurde. Aktualis"
               L"ieren Sie Windows, um das beste Ergebnis zu erzielen.",
-              L"Cette version de Windows est antérieure à celles pour lesquelles MirrorDock est conçu. Mettez Wi"
+              L"Cette version de Windows est antérieure à celles pour lesquelles iPhoneMirror est conçu. Mettez Wi"
               L"ndows à jour pour un résultat optimal.",
-              L"Phiên bản Windows này cũ hơn những phiên bản mà MirrorDock hướng tới. Hãy cập nhật Windows để có"
+              L"Phiên bản Windows này cũ hơn những phiên bản mà iPhoneMirror hướng tới. Hãy cập nhật Windows để có"
               L" kết quả tốt nhất.",
-              L"Windows เวอร์ชันนี้เก่ากว่าเวอร์ชันที่ MirrorDock ออกแบบมาให้ใช้งาน อัปเดต Windows เพื่อให้ได้ผล"
+              L"Windows เวอร์ชันนี้เก่ากว่าเวอร์ชันที่ iPhoneMirror ออกแบบมาให้ใช้งาน อัปเดต Windows เพื่อให้ได้ผล"
               L"ดีที่สุด",
-              L"Эта версия Windows старше тех, на которые рассчитан MirrorDock. Для наилучшего результата обнови"
+              L"Эта версия Windows старше тех, на которые рассчитан iPhoneMirror. Для наилучшего результата обнови"
               L"те Windows."}},
             {ui_text::advice_display,
              {L"顯示器每秒更新不到 60 次，沒辦法顯示 iPhone 每秒 60 張的全部畫面。",
@@ -2631,29 +2631,29 @@ namespace uxplay
               L"Чтобы дублировать экран по Wi-Fi, этот компьютер и iPhone должны быть в одной сети. По USB-кабел"
               L"ю дублирование работает и без сети."}},
             {ui_text::advice_public_network,
-             {L"Windows 把這個網路當成公用網路，會把這台電腦藏起來，iPhone 可能找不到 MirrorDock。如果這是你自己的網路，請在 Windows 設定裡改成「私人」。",
-              L"Windows 把这个网络当作公用网络，会把这台电脑隐藏起来，iPhone 可能找不到 MirrorDock。如果这是你自己的网络，请在 Windows 设置中改为“专用”。",
+             {L"Windows 把這個網路當成公用網路，會把這台電腦藏起來，iPhone 可能找不到 iPhoneMirror。如果這是你自己的網路，請在 Windows 設定裡改成「私人」。",
+              L"Windows 把这个网络当作公用网络，会把这台电脑隐藏起来，iPhone 可能找不到 iPhoneMirror。如果这是你自己的网络，请在 Windows 设置中改为“专用”。",
               L"Windows treats this network as public and hides this PC on it, so the iPhone may not find Mirror"
               L"Dock. If it is your own network, set it to Private in Windows Settings.",
-              L"Windows がこのネットワークをパブリック ネットワークとして扱い、ネットワーク上でこの PC を見えなくしているため、iPhone から MirrorDock が見つからないことがありま"
+              L"Windows がこのネットワークをパブリック ネットワークとして扱い、ネットワーク上でこの PC を見えなくしているため、iPhone から iPhoneMirror が見つからないことがありま"
               L"す。自分のネットワークであれば、Windows の設定で「プライベート ネットワーク」に変更してください。",
-              L"Windows가 이 네트워크를 공용 네트워크로 취급해 네트워크에서 이 PC를 숨기므로, iPhone이 MirrorDock을 찾지 못할 수 있습니다. 자신의 네트워크라면 Wi"
+              L"Windows가 이 네트워크를 공용 네트워크로 취급해 네트워크에서 이 PC를 숨기므로, iPhone이 iPhoneMirror을 찾지 못할 수 있습니다. 자신의 네트워크라면 Wi"
               L"ndows 설정에서 ‘개인 네트워크’로 바꾸세요.",
               L"Windows trata esta red como pública y oculta este equipo en ella, por lo que el iPhone puede no "
-              L"encontrar MirrorDock. Si es su propia red, cámbiela a «Privada» en la Configuración de Windows.",
+              L"encontrar iPhoneMirror. Si es su propia red, cámbiela a «Privada» en la Configuración de Windows.",
               L"Windows behandelt dieses Netzwerk als öffentlich und verbirgt diesen PC darin; das iPhone findet"
-              L" MirrorDock dann möglicherweise nicht. Ist es Ihr eigenes Netzwerk, stellen Sie es in den Window"
+              L" iPhoneMirror dann möglicherweise nicht. Ist es Ihr eigenes Netzwerk, stellen Sie es in den Window"
               L"s-Einstellungen auf „Privates Netzwerk“ um.",
               L"Windows considère ce réseau comme public et y masque ce PC : l’iPhone risque de ne pas trouver M"
               L"irrorDock. S’il s’agit de votre propre réseau, passez-le en « Privé » dans les Paramètres Window"
               L"s.",
               L"Windows coi mạng này là mạng công cộng và ẩn máy tính này trên mạng, nên iPhone có thể không tìm"
-              L" thấy MirrorDock. Nếu đây là mạng của chính bạn, hãy đổi thành “Mạng riêng tư” trong Cài đặt của"
+              L" thấy iPhoneMirror. Nếu đây là mạng của chính bạn, hãy đổi thành “Mạng riêng tư” trong Cài đặt của"
               L" Windows.",
               L"Windows ถือว่าเครือข่ายนี้เป็นเครือข่ายสาธารณะ จึงซ่อนคอมพิวเตอร์เครื่องนี้ไว้ iPhone อาจหา Mirr"
               L"orDock ไม่พบ หากเป็นเครือข่ายของคุณเอง ให้เปลี่ยนเป็น “เครือข่ายส่วนตัว” ในการตั้งค่าของ Windows",
               L"Windows считает эту сеть общедоступной и скрывает в ней этот компьютер, поэтому iPhone может не "
-              L"найти MirrorDock. Если это ваша собственная сеть, выберите для нее в параметрах Windows профиль "
+              L"найти iPhoneMirror. Если это ваша собственная сеть, выберите для нее в параметрах Windows профиль "
               L"«Частная сеть»."}},
             {ui_text::advice_slow_network,
              {L"這條連線用來鏡像偏慢。靠近 Wi-Fi 路由器、改用 5 GHz 頻段，或改走 USB 線。",
@@ -2675,31 +2675,31 @@ namespace uxplay
               L"Скорости этого подключения может не хватить для дублирования экрана. Подойдите ближе к маршрутиз"
               L"атору Wi-Fi, переключитесь на диапазон 5 ГГц или дублируйте экран по USB-кабелю."}},
             {ui_text::advice_firewall,
-             {L"這樣 iPhone 走 Wi-Fi 時既找不到也連不上 MirrorDock。請到「Windows 安全性 > 防火牆與網路保護 > 允許應用程式通過防火牆」允許 mirror_dock.ex"
+             {L"這樣 iPhone 走 Wi-Fi 時既找不到也連不上 iPhoneMirror。請到「Windows 安全性 > 防火牆與網路保護 > 允許應用程式通過防火牆」允許 mirror_dock.ex"
               L"e。",
-              L"这样 iPhone 走 Wi-Fi 时既找不到也连不上 MirrorDock。请在“Windows 安全中心 > 防火墙和网络保护 > 允许应用通过防火墙”中允许 mirror_dock.ex"
+              L"这样 iPhone 走 Wi-Fi 时既找不到也连不上 iPhoneMirror。请在“Windows 安全中心 > 防火墙和网络保护 > 允许应用通过防火墙”中允许 mirror_dock.ex"
               L"e。",
-              L"The iPhone can then neither find nor reach MirrorDock over Wi-Fi. Allow mirror_dock.exe under Wi"
+              L"The iPhone can then neither find nor reach iPhoneMirror over Wi-Fi. Allow mirror_dock.exe under Wi"
               L"ndows Security > Firewall & network protection > Allow an app through firewall.",
-              L"このままでは、iPhone は Wi-Fi 経由で MirrorDock を見つけることも、接続することもできません。「Windows セキュリティ > ファイアウォールとネットワーク保護 >"
+              L"このままでは、iPhone は Wi-Fi 経由で iPhoneMirror を見つけることも、接続することもできません。「Windows セキュリティ > ファイアウォールとネットワーク保護 >"
               L" ファイアウォールによるアプリケーションの許可」で、mirror_dock.exe を許可してください。",
-              L"이 상태에서는 iPhone이 Wi-Fi로 MirrorDock을 찾지도, 연결하지도 못합니다. ‘Windows 보안 > 방화벽 및 네트워크 보호 > 방화벽에서 앱 허용’에서 "
+              L"이 상태에서는 iPhone이 Wi-Fi로 iPhoneMirror을 찾지도, 연결하지도 못합니다. ‘Windows 보안 > 방화벽 및 네트워크 보호 > 방화벽에서 앱 허용’에서 "
               L"mirror_dock.exe를 허용하세요.",
-              L"Así, el iPhone no puede encontrar MirrorDock ni llegar a él por Wi-Fi. Permita mirror_dock.exe e"
+              L"Así, el iPhone no puede encontrar iPhoneMirror ni llegar a él por Wi-Fi. Permita mirror_dock.exe e"
               L"n Seguridad de Windows > Firewall y protección de red > Permitir una aplicación a través del fir"
               L"ewall.",
-              L"Das iPhone kann MirrorDock dann über Wi-Fi weder finden noch erreichen. Lassen Sie mirror_dock.e"
+              L"Das iPhone kann iPhoneMirror dann über Wi-Fi weder finden noch erreichen. Lassen Sie mirror_dock.e"
               L"xe unter „Windows-Sicherheit > Firewall & Netzwerkschutz > Zugriff von App durch Firewall zulass"
               L"en“ zu.",
-              L"L’iPhone ne peut alors ni trouver ni joindre MirrorDock en Wi-Fi. Autorisez mirror_dock.exe dans"
+              L"L’iPhone ne peut alors ni trouver ni joindre iPhoneMirror en Wi-Fi. Autorisez mirror_dock.exe dans"
               L" Sécurité Windows > Pare-feu et protection du réseau > Autoriser une application via le pare-feu"
               L".",
-              L"Khi đó iPhone vừa không tìm thấy vừa không kết nối được tới MirrorDock qua Wi-Fi. Hãy cho phép m"
+              L"Khi đó iPhone vừa không tìm thấy vừa không kết nối được tới iPhoneMirror qua Wi-Fi. Hãy cho phép m"
               L"irror_dock.exe trong “Bảo mật Windows > Tường lửa & bảo vệ mạng > Cho phép ứng dụng vượt qua tườ"
               L"ng lửa”.",
-              L"ในกรณีนี้ iPhone จะหา MirrorDock ไม่พบและเชื่อมต่อผ่าน Wi-Fi ไม่ได้ ให้อนุญาต mirror_dock.exe ที"
+              L"ในกรณีนี้ iPhone จะหา iPhoneMirror ไม่พบและเชื่อมต่อผ่าน Wi-Fi ไม่ได้ ให้อนุญาต mirror_dock.exe ที"
               L"่ ความปลอดภัยของ Windows > ไฟร์วอลล์และการป้องกันเครือข่าย > อนุญาตให้แอปผ่านไฟร์วอลล์",
-              L"В этом случае iPhone не может ни найти MirrorDock по Wi-Fi, ни подключиться к нему. Разрешите mi"
+              L"В этом случае iPhone не может ни найти iPhoneMirror по Wi-Fi, ни подключиться к нему. Разрешите mi"
               L"rror_dock.exe в разделе «Безопасность Windows» > «Брандмауэр и защита сети» > «Разрешить работу "
               L"с приложением через брандмауэр»."}},
             {ui_text::advice_processor,
@@ -2796,30 +2796,30 @@ namespace uxplay
               L"Windows ไม่มีอุปกรณ์เอาต์พุตเสียง การสะท้อนภาพหน้าจอจึงไม่มีเสียง",
               L"В Windows нет устройства вывода звука, поэтому дублирование экрана идет без звука."}},
             {ui_text::advice_apple_support,
-             {L"走 USB 線鏡像和操作 iPhone 都需要它。請執行 MirrorDock 資料夾裡的 install_apple_usb_support.cmd，或從 Microsoft Store 安"
+             {L"走 USB 線鏡像和操作 iPhone 都需要它。請執行 iPhoneMirror 資料夾裡的 install_apple_usb_support.cmd，或從 Microsoft Store 安"
               L"裝「Apple 裝置」。",
-              L"走 USB 线镜像和操作 iPhone 都需要它。请运行 MirrorDock 文件夹中的 install_apple_usb_support.cmd，或从 Microsoft Store 安"
+              L"走 USB 线镜像和操作 iPhone 都需要它。请运行 iPhoneMirror 文件夹中的 install_apple_usb_support.cmd，或从 Microsoft Store 安"
               L"装“Apple 设备”。",
               L"Mirroring over the USB cable and controlling the iPhone need it. Run install_apple_usb_support.c"
-              L"md from the MirrorDock folder, or install Apple Devices from the Microsoft Store.",
-              L"USB ケーブルでのミラーリングと iPhone の操作に必要です。MirrorDock のフォルダーにある install_apple_usb_support.cmd を実行するか、Micr"
+              L"md from the iPhoneMirror folder, or install Apple Devices from the Microsoft Store.",
+              L"USB ケーブルでのミラーリングと iPhone の操作に必要です。iPhoneMirror のフォルダーにある install_apple_usb_support.cmd を実行するか、Micr"
               L"osoft Store から「Appleデバイス」をインストールしてください。",
-              L"USB 케이블 미러링과 iPhone 제어에 필요합니다. MirrorDock 폴더에 있는 install_apple_usb_support.cmd를 실행하거나 Microsoft "
+              L"USB 케이블 미러링과 iPhone 제어에 필요합니다. iPhoneMirror 폴더에 있는 install_apple_usb_support.cmd를 실행하거나 Microsoft "
               L"Store에서 ‘Apple 기기’를 설치하세요.",
               L"La duplicación por el cable USB y el control del iPhone la necesitan. Ejecute install_apple_usb_"
-              L"support.cmd desde la carpeta de MirrorDock o instale «Dispositivos Apple» desde Microsoft Store.",
+              L"support.cmd desde la carpeta de iPhoneMirror o instale «Dispositivos Apple» desde Microsoft Store.",
               L"Die Spiegelung über das USB-Kabel und die Steuerung des iPhone setzen sie voraus. Führen Sie ins"
-              L"tall_apple_usb_support.cmd aus dem MirrorDock-Ordner aus oder installieren Sie „Apple-Geräte“ au"
+              L"tall_apple_usb_support.cmd aus dem iPhoneMirror-Ordner aus oder installieren Sie „Apple-Geräte“ au"
               L"s dem Microsoft Store.",
               L"La recopie de l’écran par le câble USB et le contrôle de l’iPhone en ont besoin. Exécutez instal"
-              L"l_apple_usb_support.cmd depuis le dossier de MirrorDock, ou installez « Appareils Apple » depuis"
+              L"l_apple_usb_support.cmd depuis le dossier de iPhoneMirror, ou installez « Appareils Apple » depuis"
               L" le Microsoft Store.",
               L"Phản chiếu qua cáp USB và điều khiển iPhone đều cần thành phần này. Hãy chạy install_apple_usb_s"
-              L"upport.cmd trong thư mục MirrorDock, hoặc cài “Thiết bị Apple” từ Microsoft Store.",
+              L"upport.cmd trong thư mục iPhoneMirror, hoặc cài “Thiết bị Apple” từ Microsoft Store.",
               L"การสะท้อนภาพหน้าจอผ่านสาย USB และการควบคุม iPhone ต้องใช้ซอฟต์แวร์นี้ ให้เปิด install_apple_usb_"
-              L"support.cmd จากโฟลเดอร์ของ MirrorDock หรือติดตั้ง “อุปกรณ์ Apple” จาก Microsoft Store",
+              L"support.cmd จากโฟลเดอร์ของ iPhoneMirror หรือติดตั้ง “อุปกรณ์ Apple” จาก Microsoft Store",
               L"Без нее не работают ни дублирование экрана по USB-кабелю, ни управление iPhone. Запустите instal"
-              L"l_apple_usb_support.cmd из папки MirrorDock или установите приложение «Устройства Apple» из Micr"
+              L"l_apple_usb_support.cmd из папки iPhoneMirror или установите приложение «Устройства Apple» из Micr"
               L"osoft Store."}},
             {ui_text::advice_apple_service,
              {L"Apple 的裝置服務沒有回應，無法透過 USB 線操作 iPhone。請重新啟動電腦；還是不行的話，重新安裝 Apple 的 USB 支援。",
@@ -2844,27 +2844,27 @@ namespace uxplay
               L"Служба устройств Apple не отвечает, поэтому управлять iPhone по USB-кабелю не получится. Перезаг"
               L"рузите компьютер; если это не поможет, установите поддержку USB от Apple заново."}},
             {ui_text::advice_usb_adapter,
-             {L"iPhone 的 USB 網路卡在 Windows 裡被停用了，鏡像無法走 USB 線。請在 MirrorDock 的選單選擇「啟用 USB 網路卡…」。",
-              L"iPhone 的 USB 网卡在 Windows 中被禁用了，镜像无法走 USB 线。请在 MirrorDock 的菜单中选择“启用 USB 网卡…”。",
+             {L"iPhone 的 USB 網路卡在 Windows 裡被停用了，鏡像無法走 USB 線。請在 iPhoneMirror 的選單選擇「啟用 USB 網路卡…」。",
+              L"iPhone 的 USB 网卡在 Windows 中被禁用了，镜像无法走 USB 线。请在 iPhoneMirror 的菜单中选择“启用 USB 网卡…”。",
               L"The iPhone's USB network adapter is disabled in Windows, so mirroring cannot use the cable. Choo"
-              L"se \"Enable USB network adapter…\" in MirrorDock's menu.",
-              L"iPhone の USB ネットワークアダプターが Windows で無効になっているため、ミラーリングにケーブルを使えません。MirrorDock のメニューで「USB ネットワークアダプタ"
+              L"se \"Enable USB network adapter…\" in iPhoneMirror's menu.",
+              L"iPhone の USB ネットワークアダプターが Windows で無効になっているため、ミラーリングにケーブルを使えません。iPhoneMirror のメニューで「USB ネットワークアダプタ"
               L"ーを有効にする…」を選んでください。",
-              L"iPhone의 USB 네트워크 어댑터가 Windows에서 비활성화되어 있어서 미러링에 케이블을 사용할 수 없습니다. MirrorDock 메뉴에서 ‘USB 네트워크 어댑터 활"
+              L"iPhone의 USB 네트워크 어댑터가 Windows에서 비활성화되어 있어서 미러링에 케이블을 사용할 수 없습니다. iPhoneMirror 메뉴에서 ‘USB 네트워크 어댑터 활"
               L"성화…’를 선택하세요.",
               L"El adaptador de red USB del iPhone está deshabilitado en Windows, así que la duplicación no pued"
-              L"e usar el cable. Elija «Habilitar adaptador de red USB…» en el menú de MirrorDock.",
+              L"e usar el cable. Elija «Habilitar adaptador de red USB…» en el menú de iPhoneMirror.",
               L"Der USB-Netzwerkadapter des iPhone ist in Windows deaktiviert; die Spiegelung kann das Kabel des"
-              L"halb nicht nutzen. Wählen Sie im Menü von MirrorDock „USB-Netzwerkadapter aktivieren…“.",
+              L"halb nicht nutzen. Wählen Sie im Menü von iPhoneMirror „USB-Netzwerkadapter aktivieren…“.",
               L"La carte réseau USB de l’iPhone est désactivée dans Windows : la recopie de l’écran ne peut donc"
-              L" pas passer par le câble. Choisissez « Activer la carte réseau USB… » dans le menu de MirrorDock"
+              L" pas passer par le câble. Choisissez « Activer la carte réseau USB… » dans le menu de iPhoneMirror"
               L".",
               L"Bộ điều hợp mạng USB của iPhone đang bị tắt trong Windows nên việc phản chiếu không dùng được cá"
-              L"p. Hãy chọn “Bật bộ điều hợp mạng USB…” trong menu của MirrorDock.",
+              L"p. Hãy chọn “Bật bộ điều hợp mạng USB…” trong menu của iPhoneMirror.",
               L"อะแดปเตอร์เครือข่าย USB ของ iPhone ถูกปิดใช้งานใน Windows การสะท้อนภาพหน้าจอจึงใช้สายไม่ได้ ให้เ"
-              L"ลือก “เปิดใช้งานอะแดปเตอร์เครือข่าย USB…” ในเมนูของ MirrorDock",
+              L"ลือก “เปิดใช้งานอะแดปเตอร์เครือข่าย USB…” ในเมนูของ iPhoneMirror",
               L"Сетевой адаптер USB для iPhone отключен в Windows, поэтому дублирование экрана не может идти по "
-              L"кабелю. Выберите в меню MirrorDock пункт «Включить сетевой адаптер USB…»."}},
+              L"кабелю. Выберите в меню iPhoneMirror пункт «Включить сетевой адаптер USB…»."}},
             {ui_text::advice_update,
              {L"有新版本，請看「關於」分頁。",
               L"有新版本，请看“关于”页。",
@@ -2939,17 +2939,17 @@ namespace uxplay
               L"สร้างขึ้นบนผลงานของ",
               L"Создано на основе проектов"}},
             {ui_text::components_releases,
-             {L"MirrorDock 各版本",
-              L"MirrorDock 各版本",
-              L"Versions of MirrorDock",
-              L"MirrorDock のバージョン履歴",
-              L"MirrorDock 버전 기록",
-              L"Versiones de MirrorDock",
-              L"Versionen von MirrorDock",
-              L"Versions de MirrorDock",
-              L"Các phiên bản MirrorDock",
-              L"เวอร์ชันของ MirrorDock",
-              L"Версии MirrorDock"}},
+             {L"iPhoneMirror 各版本",
+              L"iPhoneMirror 各版本",
+              L"Versions of iPhoneMirror",
+              L"iPhoneMirror のバージョン履歴",
+              L"iPhoneMirror 버전 기록",
+              L"Versiones de iPhoneMirror",
+              L"Versionen von iPhoneMirror",
+              L"Versions de iPhoneMirror",
+              L"Các phiên bản iPhoneMirror",
+              L"เวอร์ชันของ iPhoneMirror",
+              L"Версии iPhoneMirror"}},
             {ui_text::components_dates_note,
              {L"日期：內建的那份原始碼修訂的日期，或工具套件的日期。",
               L"日期：内置的那份源代码修订的日期，或工具软件包的日期。",
@@ -3120,24 +3120,24 @@ namespace uxplay
               L"เวอร์ชัน {} พร้อมแล้ว",
               L"Версия {} готова"}},
             {ui_text::update_ready_text,
-             {L"現在正在鏡像，所以先不重新啟動。鏡像一結束，MirrorDock 就會自己換成新版本；也可以按「立即重新啟動」現在就換。",
-              L"现在正在镜像，所以先不重新启动。镜像一结束，MirrorDock 就会自动换成新版本；也可以点“立即重新启动”现在就换。",
-              L"Mirroring is running, so MirrorDock does not restart yet. It switches to the new version as soon"
+             {L"現在正在鏡像，所以先不重新啟動。鏡像一結束，iPhoneMirror 就會自己換成新版本；也可以按「立即重新啟動」現在就換。",
+              L"现在正在镜像，所以先不重新启动。镜像一结束，iPhoneMirror 就会自动换成新版本；也可以点“立即重新启动”现在就换。",
+              L"Mirroring is running, so iPhoneMirror does not restart yet. It switches to the new version as soon"
               L" as mirroring ends, or right now if you choose \"Restart now\".",
               L"ミラーリング中のため、まだ再起動しません。ミラーリングが終わると自動的に新しいバージョンに切り替わります。「今すぐ再起動」を選べば、すぐに切り替えられます。",
               L"미러링 중이라 아직 다시 시작하지 않습니다. 미러링이 끝나면 자동으로 새 버전으로 바뀌며, ‘지금 다시 시작’을 누르면 바로 바뀝니다.",
-              L"Hay una duplicación en curso, así que MirrorDock aún no se reinicia. Pasará a la nueva versión e"
+              L"Hay una duplicación en curso, así que iPhoneMirror aún no se reinicia. Pasará a la nueva versión e"
               L"n cuanto termine la duplicación, o ahora mismo si elige «Reiniciar ahora».",
-              L"Gerade läuft eine Spiegelung, deshalb startet MirrorDock noch nicht neu. Sobald sie endet, wechs"
-              L"elt MirrorDock zur neuen Version – oder sofort, wenn Sie „Jetzt neu starten“ wählen.",
-              L"Une recopie de l’écran est en cours : MirrorDock ne redémarre donc pas encore. Il passera à la n"
+              L"Gerade läuft eine Spiegelung, deshalb startet iPhoneMirror noch nicht neu. Sobald sie endet, wechs"
+              L"elt iPhoneMirror zur neuen Version – oder sofort, wenn Sie „Jetzt neu starten“ wählen.",
+              L"Une recopie de l’écran est en cours : iPhoneMirror ne redémarre donc pas encore. Il passera à la n"
               L"ouvelle version dès qu’elle se terminera, ou tout de suite si vous choisissez « Redémarrer maint"
               L"enant ».",
-              L"Đang phản chiếu nên MirrorDock chưa khởi động lại. Ngay khi phản chiếu kết thúc, MirrorDock sẽ t"
+              L"Đang phản chiếu nên iPhoneMirror chưa khởi động lại. Ngay khi phản chiếu kết thúc, iPhoneMirror sẽ t"
               L"ự chuyển sang phiên bản mới; hoặc chọn “Khởi động lại ngay” để chuyển luôn.",
-              L"ขณะนี้กำลังสะท้อนภาพหน้าจออยู่ MirrorDock จึงยังไม่เริ่มใหม่ เมื่อการสะท้อนภาพสิ้นสุด MirrorDock"
+              L"ขณะนี้กำลังสะท้อนภาพหน้าจออยู่ iPhoneMirror จึงยังไม่เริ่มใหม่ เมื่อการสะท้อนภาพสิ้นสุด iPhoneMirror"
               L" จะเปลี่ยนเป็นเวอร์ชันใหม่เอง หรือเลือก “เริ่มใหม่ตอนนี้” เพื่อเปลี่ยนทันที",
-              L"Сейчас идет дублирование экрана, поэтому MirrorDock пока не перезапускается. Он перейдет на нову"
+              L"Сейчас идет дублирование экрана, поэтому iPhoneMirror пока не перезапускается. Он перейдет на нову"
               L"ю версию, как только дублирование закончится, — или сразу, если выбрать «Перезапустить сейчас»."}},
             {ui_text::update_restart_now,
              {L"立即重新啟動",
@@ -3176,23 +3176,23 @@ namespace uxplay
               L"ไม่ได้ติดตั้งการอัปเดต",
               L"Обновление не установлено"}},
             {ui_text::update_problem_no_signature,
-             {L"這個版本沒有附簽章，MirrorDock 無法確認它的來源，所以不會自動安裝。可以按「下載」自行更新。",
-              L"这个版本没有附带签名，MirrorDock 无法确认它的来源，所以不会自动安装。可以点“下载”自行更新。",
-              L"This release carries no signature, so MirrorDock cannot tell where it comes from and does not in"
+             {L"這個版本沒有附簽章，iPhoneMirror 無法確認它的來源，所以不會自動安裝。可以按「下載」自行更新。",
+              L"这个版本没有附带签名，iPhoneMirror 无法确认它的来源，所以不会自动安装。可以点“下载”自行更新。",
+              L"This release carries no signature, so iPhoneMirror cannot tell where it comes from and does not in"
               L"stall it. \"Download\" lets you update by hand.",
-              L"このリリースには署名がないため、MirrorDock は配布元を確認できず、自動ではインストールしません。「ダウンロード」から手動でアップデートできます。",
-              L"이 릴리스에는 서명이 없어 MirrorDock이 출처를 확인할 수 없으므로 자동으로 설치하지 않습니다. ‘다운로드’로 직접 업데이트할 수 있습니다.",
-              L"Esta versión no lleva firma, por lo que MirrorDock no puede comprobar su procedencia y no la ins"
+              L"このリリースには署名がないため、iPhoneMirror は配布元を確認できず、自動ではインストールしません。「ダウンロード」から手動でアップデートできます。",
+              L"이 릴리스에는 서명이 없어 iPhoneMirror이 출처를 확인할 수 없으므로 자동으로 설치하지 않습니다. ‘다운로드’로 직접 업데이트할 수 있습니다.",
+              L"Esta versión no lleva firma, por lo que iPhoneMirror no puede comprobar su procedencia y no la ins"
               L"tala. Con «Descargar» puede actualizar a mano.",
-              L"Diese Version trägt keine Signatur. MirrorDock kann ihre Herkunft daher nicht prüfen und install"
+              L"Diese Version trägt keine Signatur. iPhoneMirror kann ihre Herkunft daher nicht prüfen und install"
               L"iert sie nicht. Über „Herunterladen“ können Sie von Hand aktualisieren.",
-              L"Cette version ne porte pas de signature : MirrorDock ne peut pas vérifier sa provenance et ne l’"
+              L"Cette version ne porte pas de signature : iPhoneMirror ne peut pas vérifier sa provenance et ne l’"
               L"installe pas. « Télécharger » vous permet de faire la mise à jour vous-même.",
-              L"Bản phát hành này không có chữ ký nên MirrorDock không thể xác nhận nguồn gốc và không tự cài đặ"
+              L"Bản phát hành này không có chữ ký nên iPhoneMirror không thể xác nhận nguồn gốc và không tự cài đặ"
               L"t. Bạn có thể dùng “Tải xuống” để tự cập nhật.",
-              L"รุ่นนี้ไม่มีลายเซ็น MirrorDock จึงตรวจสอบที่มาไม่ได้และจะไม่ติดตั้งให้ คุณอัปเดตเองได้โดยเลือก “"
+              L"รุ่นนี้ไม่มีลายเซ็น iPhoneMirror จึงตรวจสอบที่มาไม่ได้และจะไม่ติดตั้งให้ คุณอัปเดตเองได้โดยเลือก “"
               L"ดาวน์โหลด”",
-              L"У этого выпуска нет подписи, поэтому MirrorDock не может проверить его происхождение и не устана"
+              L"У этого выпуска нет подписи, поэтому iPhoneMirror не может проверить его происхождение и не устана"
               L"вливает его. Обновиться вручную можно с помощью кнопки «Скачать»."}},
             {ui_text::update_problem_download,
              {L"下載沒有完成。請確認網路連線後再試一次。",
@@ -3248,27 +3248,27 @@ namespace uxplay
               L"Пакет поврежден или содержит не то, что должно быть в этом выпуске, поэтому он не установлен. По"
               L"вторите попытку или обновитесь вручную с помощью кнопки «Скачать»."}},
             {ui_text::update_problem_folder,
-             {L"MirrorDock 所在的資料夾無法寫入，沒辦法換上新版本，原本的檔案都沒有變動。請按「下載」，把新版本解壓縮到你想放的位置。",
-              L"MirrorDock 所在的文件夹无法写入，没办法换上新版本，原有文件都没有改动。请点“下载”，把新版本解压到你想放的位置。",
-              L"The folder MirrorDock runs from cannot be written to, so the new version could not be put in pla"
+             {L"iPhoneMirror 所在的資料夾無法寫入，沒辦法換上新版本，原本的檔案都沒有變動。請按「下載」，把新版本解壓縮到你想放的位置。",
+              L"iPhoneMirror 所在的文件夹无法写入，没办法换上新版本，原有文件都没有改动。请点“下载”，把新版本解压到你想放的位置。",
+              L"The folder iPhoneMirror runs from cannot be written to, so the new version could not be put in pla"
               L"ce; your files are as they were. Use \"Download\" and unpack the new version where you want it.",
-              L"MirrorDock のあるフォルダーに書き込めないため、新しいバージョンに置き換えられませんでした。ファイルは元のままです。「ダウンロード」を選び、新しいバージョンをお好みの場所に展開してく"
+              L"iPhoneMirror のあるフォルダーに書き込めないため、新しいバージョンに置き換えられませんでした。ファイルは元のままです。「ダウンロード」を選び、新しいバージョンをお好みの場所に展開してく"
               L"ださい。",
-              L"MirrorDock이 있는 폴더에 쓸 수 없어 새 버전으로 바꾸지 못했습니다. 기존 파일은 그대로입니다. ‘다운로드’를 눌러 새 버전을 원하는 위치에 압축 해제하세요.",
-              L"No se puede escribir en la carpeta de MirrorDock, por lo que no se pudo colocar la nueva versión"
+              L"iPhoneMirror이 있는 폴더에 쓸 수 없어 새 버전으로 바꾸지 못했습니다. 기존 파일은 그대로입니다. ‘다운로드’를 눌러 새 버전을 원하는 위치에 압축 해제하세요.",
+              L"No se puede escribir en la carpeta de iPhoneMirror, por lo que no se pudo colocar la nueva versión"
               L"; sus archivos siguen como estaban. Use «Descargar» y descomprima la nueva versión donde prefier"
               L"a.",
-              L"In den Ordner von MirrorDock kann nicht geschrieben werden, deshalb ließ sich die neue Version n"
+              L"In den Ordner von iPhoneMirror kann nicht geschrieben werden, deshalb ließ sich die neue Version n"
               L"icht einsetzen; Ihre Dateien sind unverändert. Wählen Sie „Herunterladen“ und entpacken Sie die "
               L"neue Version an einem Ort Ihrer Wahl.",
-              L"Impossible d’écrire dans le dossier de MirrorDock : la nouvelle version n’a pas pu être mise en "
+              L"Impossible d’écrire dans le dossier de iPhoneMirror : la nouvelle version n’a pas pu être mise en "
               L"place, et vos fichiers sont restés tels quels. Utilisez « Télécharger » et décompressez la nouve"
               L"lle version à l’endroit de votre choix.",
-              L"Không ghi được vào thư mục chứa MirrorDock nên không thể thay bằng phiên bản mới; các tệp của bạ"
+              L"Không ghi được vào thư mục chứa iPhoneMirror nên không thể thay bằng phiên bản mới; các tệp của bạ"
               L"n vẫn như cũ. Hãy dùng “Tải xuống” rồi giải nén phiên bản mới vào nơi bạn muốn.",
-              L"เขียนลงในโฟลเดอร์ของ MirrorDock ไม่ได้ จึงเปลี่ยนเป็นเวอร์ชันใหม่ไม่ได้ ไฟล์ของคุณยังคงเหมือนเดิ"
+              L"เขียนลงในโฟลเดอร์ของ iPhoneMirror ไม่ได้ จึงเปลี่ยนเป็นเวอร์ชันใหม่ไม่ได้ ไฟล์ของคุณยังคงเหมือนเดิ"
               L"ม โปรดเลือก “ดาวน์โหลด” แล้วแตกไฟล์เวอร์ชันใหม่ไว้ในตำแหน่งที่ต้องการ",
-              L"В папку MirrorDock нельзя записать, поэтому установить новую версию не удалось; ваши файлы остал"
+              L"В папку iPhoneMirror нельзя записать, поэтому установить новую версию не удалось; ваши файлы остал"
               L"ись без изменений. Нажмите «Скачать» и распакуйте новую версию в удобное место."}},
             {ui_text::update_problem_other,
              {L"發生未預期的問題，詳細原因寫在記錄檔裡。可以按「下載」自行更新。",
@@ -3289,17 +3289,17 @@ namespace uxplay
               L"Произошла непредвиденная ошибка. Подробности — в файле журнала. Обновиться вручную можно с помощ"
               L"ью кнопки «Скачать»."}},
             {ui_text::update_installed_title,
-             {L"MirrorDock 已更新",
-              L"MirrorDock 已更新",
-              L"MirrorDock was updated",
-              L"MirrorDock をアップデートしました",
-              L"MirrorDock을 업데이트했습니다",
-              L"MirrorDock se ha actualizado",
-              L"MirrorDock wurde aktualisiert",
-              L"MirrorDock a été mis à jour",
-              L"MirrorDock đã được cập nhật",
-              L"อัปเดต MirrorDock แล้ว",
-              L"MirrorDock обновлен"}},
+             {L"iPhoneMirror 已更新",
+              L"iPhoneMirror 已更新",
+              L"iPhoneMirror was updated",
+              L"iPhoneMirror をアップデートしました",
+              L"iPhoneMirror을 업데이트했습니다",
+              L"iPhoneMirror se ha actualizado",
+              L"iPhoneMirror wurde aktualisiert",
+              L"iPhoneMirror a été mis à jour",
+              L"iPhoneMirror đã được cập nhật",
+              L"อัปเดต iPhoneMirror แล้ว",
+              L"iPhoneMirror обновлен"}},
             {ui_text::update_installed_text,
              {L"現在是 {} 版。",
               L"现在是 {} 版。",
@@ -3445,37 +3445,37 @@ namespace uxplay
               L"บล็อกการเชื่อมต่อขาเข้าทั้งหมด",
               L"Блокирует все входящие подключения"}},
             {ui_text::advice_firewall_shut,
-             {L"Windows 防火牆現在不讓任何連線進來，連已允許的應用程式也一樣，所以 iPhone 連不上 MirrorDock。請到「Windows 安全性 > 防火牆與網路保護」，在目前使用的網路取"
+             {L"Windows 防火牆現在不讓任何連線進來，連已允許的應用程式也一樣，所以 iPhone 連不上 iPhoneMirror。請到「Windows 安全性 > 防火牆與網路保護」，在目前使用的網路取"
               L"消「封鎖所有連入連線」。",
-              L"Windows 防火墙现在不让任何连接进来，已允许的应用也一样，所以 iPhone 连不上 MirrorDock。请在“Windows 安全中心 > 防火墙和网络保护”中，为当前使用的网络取消"
+              L"Windows 防火墙现在不让任何连接进来，已允许的应用也一样，所以 iPhone 连不上 iPhoneMirror。请在“Windows 安全中心 > 防火墙和网络保护”中，为当前使用的网络取消"
               L"“阻止所有传入连接”。",
               L"Windows Firewall lets no connection in at present, not even to allowed apps, so the iPhone canno"
-              L"t reach MirrorDock. In \"Windows Security > Firewall & network protection\", open the network in"
+              L"t reach iPhoneMirror. In \"Windows Security > Firewall & network protection\", open the network in"
               L" use and clear \"Blocks all incoming connections\".",
-              L"Windows ファイアウォールが現在、許可済みのアプリも含めてすべての着信接続をブロックしているため、iPhone は MirrorDock に接続できません。「Windows セキュリティ"
+              L"Windows ファイアウォールが現在、許可済みのアプリも含めてすべての着信接続をブロックしているため、iPhone は iPhoneMirror に接続できません。「Windows セキュリティ"
               L" > ファイアウォールとネットワーク保護」で使用中のネットワークを開き、「すべての着信接続をブロックします」をオフにしてください。",
-              L"Windows 방화벽이 지금 허용된 앱을 포함해 들어오는 연결을 모두 차단하고 있어 iPhone이 MirrorDock에 연결하지 못합니다. ‘Windows 보안 > 방화벽 "
+              L"Windows 방화벽이 지금 허용된 앱을 포함해 들어오는 연결을 모두 차단하고 있어 iPhone이 iPhoneMirror에 연결하지 못합니다. ‘Windows 보안 > 방화벽 "
               L"및 네트워크 보호’에서 사용 중인 네트워크를 열고 ‘들어오는 연결을 모두 차단’을 끄세요.",
               L"El Firewall de Windows no deja entrar ninguna conexión en este momento, ni siquiera a las aplica"
-              L"ciones permitidas, por lo que el iPhone no puede llegar a MirrorDock. En Seguridad de Windows > "
+              L"ciones permitidas, por lo que el iPhone no puede llegar a iPhoneMirror. En Seguridad de Windows > "
               L"Firewall y protección de red, abra la red en uso y desactive «Bloquea todas las conexiones entra"
               L"ntes».",
               L"Die Windows-Firewall lässt derzeit keine Verbindung herein, auch nicht zu zugelassenen Apps; das"
-              L" iPhone kann MirrorDock deshalb nicht erreichen. Öffnen Sie unter „Windows-Sicherheit > Firewall"
+              L" iPhone kann iPhoneMirror deshalb nicht erreichen. Öffnen Sie unter „Windows-Sicherheit > Firewall"
               L" & Netzwerkschutz“ das verwendete Netzwerk und deaktivieren Sie „Blockiert alle eingehenden Verb"
               L"indungen“.",
               L"Le Pare-feu Windows ne laisse entrer aucune connexion pour l’instant, pas même vers les applicat"
-              L"ions autorisées : l’iPhone ne peut donc pas joindre MirrorDock. Dans Sécurité Windows > Pare-feu"
+              L"ions autorisées : l’iPhone ne peut donc pas joindre iPhoneMirror. Dans Sécurité Windows > Pare-feu"
               L" et protection du réseau, ouvrez le réseau utilisé et désactivez « Bloque toutes les connexions "
               L"entrantes ».",
               L"Tường lửa Windows hiện không cho bất kỳ kết nối nào đi vào, kể cả tới các ứng dụng đã được cho p"
-              L"hép, nên iPhone không kết nối được tới MirrorDock. Trong “Bảo mật Windows > Tường lửa & bảo vệ m"
+              L"hép, nên iPhone không kết nối được tới iPhoneMirror. Trong “Bảo mật Windows > Tường lửa & bảo vệ m"
               L"ạng”, hãy mở mạng đang dùng rồi tắt “Chặn tất cả kết nối đến”.",
               L"ขณะนี้ไฟร์วอลล์ Windows ไม่ยอมให้การเชื่อมต่อใดเข้ามาเลย แม้แต่แอปที่อนุญาตไว้ iPhone จึงเชื่อมต"
-              L"่อกับ MirrorDock ไม่ได้ ไปที่ ความปลอดภัยของ Windows > ไฟร์วอลล์และการป้องกันเครือข่าย เปิดเครือ"
+              L"่อกับ iPhoneMirror ไม่ได้ ไปที่ ความปลอดภัยของ Windows > ไฟร์วอลล์และการป้องกันเครือข่าย เปิดเครือ"
               L"ข่ายที่ใช้อยู่ แล้วปิด “บล็อกการเชื่อมต่อขาเข้าทั้งหมด”",
               L"Сейчас брандмауэр Windows не пропускает ни одного входящего подключения, даже к разрешенным прил"
-              L"ожениям, поэтому iPhone не может подключиться к MirrorDock. Откройте «Безопасность Windows» > «Б"
+              L"ожениям, поэтому iPhone не может подключиться к iPhoneMirror. Откройте «Безопасность Windows» > «Б"
               L"рандмауэр и защита сети», выберите используемую сеть и отключите параметр «Блокировать все входя"
               L"щие подключения»."}},
             {ui_text::clipboard_sync,
