@@ -6,12 +6,12 @@
 
 **把 iPhone 或 iPad 的屏幕镜像到 Windows 电脑——走 Wi-Fi 或 USB 数据线都可以——还能用鼠标和键盘操作 iPhone。**
 
-[![Release](https://img.shields.io/github/v/release/bestkakkoii/MirrorDock?label=release&color=126BDB)](https://github.com/bestkakkoii/MirrorDock/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/bestkakkoii/MirrorDock/total?color=33B8FF)](https://github.com/bestkakkoii/MirrorDock/releases)
-[![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011%20x64-0078D4)](https://github.com/bestkakkoii/MirrorDock/releases/latest)
+[![Release](https://img.shields.io/github/v/release/yingzk/iphone-mirror?label=release&color=126BDB)](https://github.com/yingzk/iphone-mirror/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/yingzk/iphone-mirror/total?color=33B8FF)](https://github.com/yingzk/iphone-mirror/releases)
+[![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011%20x64-0078D4)](https://github.com/yingzk/iphone-mirror/releases/latest)
 [![C++26](https://img.shields.io/badge/C%2B%2B-26%20modules-00599C)](README_AI.md)
 [![Licence](https://img.shields.io/badge/licence-GPL--3.0-blue)](LICENSE)
-[![Stars](https://img.shields.io/github/stars/bestkakkoii/MirrorDock?style=social)](https://github.com/bestkakkoii/MirrorDock/stargazers)
+[![Stars](https://img.shields.io/github/stars/yingzk/iphone-mirror?style=social)](https://github.com/yingzk/iphone-mirror/stargazers)
 
 [English](README.md) · [繁體中文](README.zh-TW.md) · **简体中文** · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [Tiếng Việt](README.vi.md) · [ไทย](README.th.md) · [Русский](README.ru.md)
 
@@ -43,7 +43,7 @@ MirrorDock 是一款运行在 Windows 上的 AirPlay 接收端。在 iPhone 的 
 
 ## 🚀 快速上手
 
-1. 从 [Releases](https://github.com/bestkakkoii/MirrorDock/releases/latest) 下载 `mirror_dock_win64.zip`，解压到任意位置。
+1. 从 [Releases](https://github.com/yingzk/iphone-mirror/releases/latest) 下载 `mirror_dock_win64.zip`，解压到任意位置。
 2. 运行 `mirror_dock.exe`。如果 Windows 防火墙弹出询问，请选择 **允许**（家庭网络属于 *专用* 网络）。
 3. 在 iPhone 上：**控制中心 → 屏幕镜像 → MirrorDock@你的电脑名**。
 

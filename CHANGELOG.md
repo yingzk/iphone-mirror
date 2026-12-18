@@ -73,7 +73,7 @@ Mirroring over Wi-Fi and over USB was verified with an iPhone 16 Pro Max (iOS 26
 
 ## 1.7 — 2026-11-11
 
-- 🏷️ **The product is now called MirrorDock**: executable `mirror_dock.exe`, default receiver name `MirrorDock@your-PC`, repository `bestkakkoii/MirrorDock`.
+- 🏷️ **The product is now called MirrorDock**: executable `mirror_dock.exe`, default receiver name `MirrorDock@your-PC`, repository `yingzk/iphone-mirror`.
 - Settings, the "Start with Windows" entry and the log folder of the old name are taken over at the first start. `.uxplayrc` and the pairing key files keep their names.
 - *Tested:* released after compiling only. The owner then used it with an iPhone 16 Pro Max over Wi-Fi (picture, sound, automatic crop, modes), which turned up the defects fixed in 1.8.
 

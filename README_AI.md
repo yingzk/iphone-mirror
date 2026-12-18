@@ -29,7 +29,7 @@ portability"), and tuned/verified on:
 
 Up to 1.6 the program was published as "UxPlay for Windows (native)"; since
 1.7 the product is **MirrorDock** (owner's choice, 2026-11-11; repository
-`bestkakkoii/MirrorDock`, formerly `bestkakkoii/UxPlay-USB`).
+`yingzk/iphone-mirror`).
 
 * **Renamed (what a user sees):** the executable (`mirror_dock.exe`, CMake
   `OUTPUT_NAME` of target `uxplay`), the default receiver name on the iPhone
