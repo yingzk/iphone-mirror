@@ -1085,10 +1085,8 @@ namespace uxplay
         }
     }
 
-    // Committed text from the PC's input method goes to the keyboard
-    // extension on the phone (uxplay_text_channel).  When the extension is
-    // not the keyboard in use the phone's port is closed: the hint to switch
-    // to the MirrorDock keyboard is shown once per run.
+    // Text from the quick input bar is pushed to the phone's pasteboard and
+    // pasted via HID Command+V (no companion app required).
     void media_engine::state::send_committed_text(std::wstring const &text)
     {
         std::string const utf8 = utf16_to_utf8(text);
@@ -1096,18 +1094,40 @@ namespace uxplay
         {
             return;
         }
-        status const sent = send_text_command(text_command::insert, utf8);
+        bool sent = false;
+        {
+            std::scoped_lock lock{control_mutex};
+            if (control)
+            {
+                control->set_clipboard_text(utf8);
+                sent = true;
+            }
+        }
         if (!sent)
         {
-            log::info("text: the keyboard extension on the phone did not take the text: {}",
-                      sent.error().describe());
-            if (!text_hint_shown.exchange(true))
-            {
-                window->notice(std::wstring{ui_string(ui_text::text_keyboard_hint)});
-            }
             return;
         }
-        log::info("text: {} character(s) sent to the phone", text.size());
+        std::this_thread::sleep_for(std::chrono::milliseconds{80});
+        // Press Command first, then V, then release V, then release Command
+        // (matching a physical keyboard so iOS never drops the modifier).
+        auto send_keys = [this](std::span<std::uint8_t const> usages)
+        {
+            std::scoped_lock lock{control_mutex};
+            if (control)
+            {
+                control->keys(usages);
+            }
+        };
+        std::array<std::uint8_t, 1> const cmd{0xE3};
+        std::array<std::uint8_t, 2> const cmd_v{0xE3, 0x19};
+        send_keys(cmd);
+        std::this_thread::sleep_for(std::chrono::milliseconds{25});
+        send_keys(cmd_v);
+        std::this_thread::sleep_for(std::chrono::milliseconds{35});
+        send_keys(cmd);
+        std::this_thread::sleep_for(std::chrono::milliseconds{20});
+        send_keys({});
+        log::info("text: pasted {} character(s) to the phone", text.size());
     }
 
     void media_engine::state::control_text(std::wstring_view text)

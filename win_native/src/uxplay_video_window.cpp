@@ -501,6 +501,10 @@ namespace uxplay
         // a translucent dark window over the picture while the phone is
         // controlled and another window has the keys (UI thread only)
         HWND dim_window = nullptr;
+        HWND quick_input_window = nullptr;
+        HWND quick_input_edit = nullptr;
+        HFONT quick_input_font = nullptr;
+        WNDPROC quick_input_edit_orig_proc = nullptr;
         bool window_active = true;
         POINT last_pointer{LONG_MIN, LONG_MIN};
         bool fullscreen_wanted = false; // "-fs", then whatever the user last chose
@@ -582,6 +586,11 @@ namespace uxplay
         bool input_method_detached{false};
         void update_dim();
         void destroy_dim();
+        void open_quick_input();
+        void close_quick_input(bool submit);
+        void destroy_quick_input();
+        static LRESULT CALLBACK quick_input_edit_proc(HWND edit, UINT message, WPARAM wparam, LPARAM lparam);
+        static LRESULT CALLBACK quick_input_wnd_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam);
 
         [[nodiscard]] RECT picture_rectangle() const;
         void report_client_size();
@@ -1112,7 +1121,8 @@ namespace uxplay
         // is usually not the active one then) the layer stays away: moving it
         // along with every step of the loop is what made the drag lag.  It
         // comes back when the loop ends (WM_EXITSIZEMOVE).
-        bool const show = is_visible.load() && controlling() && !window_active && !size_move_loop;
+        bool const show = is_visible.load() && controlling() && !window_active && !size_move_loop &&
+                          (quick_input_window == nullptr || IsWindowVisible(quick_input_window) == FALSE);
         if (!show)
         {
             if (IsWindowVisible(dim_window) != FALSE)
@@ -1143,10 +1153,178 @@ namespace uxplay
 
     void video_window::state::destroy_dim()
     {
+        destroy_quick_input();
         if (dim_window != nullptr)
         {
             DestroyWindow(dim_window);
             dim_window = nullptr;
+        }
+    }
+
+    LRESULT CALLBACK video_window::state::quick_input_edit_proc(HWND edit, UINT message, WPARAM wparam, LPARAM lparam)
+    {
+        auto *const owner = reinterpret_cast<video_window::state *>(GetWindowLongPtrW(edit, GWLP_USERDATA));
+        if (owner != nullptr)
+        {
+            if (message == WM_KEYDOWN && wparam == VK_RETURN)
+            {
+                owner->close_quick_input(true);
+                return 0;
+            }
+            if (message == WM_KEYDOWN && wparam == VK_ESCAPE)
+            {
+                owner->close_quick_input(false);
+                return 0;
+            }
+            if (message == WM_CHAR && (wparam == VK_RETURN || wparam == VK_ESCAPE))
+            {
+                return 0; // suppress system beep
+            }
+            if (owner->quick_input_edit_orig_proc != nullptr)
+            {
+                return CallWindowProcW(owner->quick_input_edit_orig_proc, edit, message, wparam, lparam);
+            }
+        }
+        return DefWindowProcW(edit, message, wparam, lparam);
+    }
+
+    LRESULT CALLBACK video_window::state::quick_input_wnd_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam)
+    {
+        auto *const owner = reinterpret_cast<video_window::state *>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+        if (message == WM_ACTIVATE && LOWORD(wparam) == WA_INACTIVE && owner != nullptr)
+        {
+            if (IsWindowVisible(hwnd) != FALSE)
+            {
+                owner->close_quick_input(false);
+            }
+            return 0;
+        }
+        if (message == WM_CTLCOLOREDIT)
+        {
+            HDC const hdc = reinterpret_cast<HDC>(wparam);
+            SetTextColor(hdc, RGB(24, 24, 27));
+            SetBkColor(hdc, RGB(255, 255, 255));
+            return reinterpret_cast<LRESULT>(GetStockObject(WHITE_BRUSH));
+        }
+        return DefWindowProcW(hwnd, message, wparam, lparam);
+    }
+
+    void video_window::state::open_quick_input()
+    {
+        if (window == nullptr || !controlling())
+        {
+            return;
+        }
+        int const dpi = static_cast<int>(GetDpiForWindow(window));
+        int const pad = MulDiv(10, dpi, 96);
+        int const bar_h = MulDiv(40, dpi, 96);
+
+        if (quick_input_window == nullptr)
+        {
+            static wchar_t const class_name[] = L"uxplay_quick_input";
+            WNDCLASSEXW wc{};
+            wc.cbSize = sizeof(wc);
+            wc.lpfnWndProc = quick_input_wnd_proc;
+            wc.hInstance = GetModuleHandleW(nullptr);
+            wc.hCursor = LoadCursorW(nullptr, IDC_IBEAM);
+            wc.hbrBackground = static_cast<HBRUSH>(GetStockObject(WHITE_BRUSH));
+            wc.lpszClassName = class_name;
+            RegisterClassExW(&wc);
+
+            quick_input_window = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST, class_name, L"",
+                                                 WS_POPUP, 0, 0, 200, bar_h, window, nullptr,
+                                                 GetModuleHandleW(nullptr), nullptr);
+            if (quick_input_window == nullptr)
+            {
+                return;
+            }
+            SetWindowLongPtrW(quick_input_window, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));
+            DWORD const round_corners = 2; // DWMWCP_ROUND
+            DwmSetWindowAttribute(quick_input_window, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, &round_corners,
+                                  sizeof(round_corners));
+
+            quick_input_edit = CreateWindowExW(0, L"EDIT", L"",
+                                               WS_CHILD | WS_VISIBLE | ES_LEFT | ES_AUTOHSCROLL, 0, 0, 180, 24,
+                                               quick_input_window, nullptr, GetModuleHandleW(nullptr), nullptr);
+            if (quick_input_edit != nullptr)
+            {
+                SetWindowLongPtrW(quick_input_edit, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));
+                quick_input_edit_orig_proc = reinterpret_cast<WNDPROC>(
+                    SetWindowLongPtrW(quick_input_edit, GWLP_WNDPROC,
+                                      reinterpret_cast<LONG_PTR>(quick_input_edit_proc)));
+                quick_input_font = CreateFontW(-MulDiv(15, dpi, 96), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
+                                               DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+                                               CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Microsoft YaHei UI");
+                if (quick_input_font != nullptr)
+                {
+                    SendMessageW(quick_input_edit, WM_SETFONT, reinterpret_cast<WPARAM>(quick_input_font), TRUE);
+                }
+            }
+        }
+
+        RECT win_rect{};
+        GetWindowRect(window, &win_rect);
+        int const win_w = win_rect.right - win_rect.left;
+        int const bar_w = std::max(MulDiv(220, dpi, 96), win_w - pad * 2);
+        int const bar_x = win_rect.left + (win_w - bar_w) / 2;
+        int const bar_y = win_rect.bottom - bar_h - pad;
+
+        SetWindowPos(quick_input_window, HWND_TOPMOST, bar_x, bar_y, bar_w, bar_h, SWP_SHOWWINDOW);
+        if (quick_input_edit != nullptr)
+        {
+            int const edit_h = MulDiv(24, dpi, 96);
+            int const edit_y = (bar_h - edit_h) / 2;
+            MoveWindow(quick_input_edit, pad, edit_y, bar_w - pad * 2, edit_h, TRUE);
+            SetWindowTextW(quick_input_edit, L"");
+            SetForegroundWindow(quick_input_window);
+            SetFocus(quick_input_edit);
+        }
+        update_dim();
+    }
+
+    void video_window::state::close_quick_input(bool submit)
+    {
+        if (quick_input_window == nullptr || IsWindowVisible(quick_input_window) == FALSE)
+        {
+            return;
+        }
+        std::wstring text;
+        if (submit && quick_input_edit != nullptr)
+        {
+            int const len = GetWindowTextLengthW(quick_input_edit);
+            if (len > 0)
+            {
+                text.resize(static_cast<std::size_t>(len) + 1);
+                int const copied = GetWindowTextW(quick_input_edit, text.data(), len + 1);
+                text.resize(static_cast<std::size_t>(std::max(0, copied)));
+            }
+        }
+        ShowWindow(quick_input_window, SW_HIDE);
+        if (window != nullptr)
+        {
+            SetForegroundWindow(window);
+            SetFocus(window);
+        }
+        if (submit && !text.empty() && !detached && callbacks.on_text)
+        {
+            callbacks.on_text(text);
+        }
+        update_dim();
+    }
+
+    void video_window::state::destroy_quick_input()
+    {
+        if (quick_input_window != nullptr)
+        {
+            DestroyWindow(quick_input_window);
+            quick_input_window = nullptr;
+            quick_input_edit = nullptr;
+            quick_input_edit_orig_proc = nullptr;
+        }
+        if (quick_input_font != nullptr)
+        {
+            DeleteObject(quick_input_font);
+            quick_input_font = nullptr;
         }
     }
 
@@ -1200,7 +1378,7 @@ namespace uxplay
             }
         }
         bool const alt_down = (details & (1 << 29)) != 0;
-        if (key == VK_F8 || key == VK_F9 || key == VK_F11 || (key == VK_ESCAPE && is_fullscreen.load()) ||
+        if (key == VK_F2 || key == VK_F8 || key == VK_F9 || key == VK_F11 || (key == VK_ESCAPE && is_fullscreen.load()) ||
             (alt_down && (key == VK_RETURN || key == VK_F4 || key == VK_SPACE)))
         {
             return false; // the window's own keys
@@ -1257,29 +1435,23 @@ namespace uxplay
         // feed like Douyin's wants the vertical swipe, not a literal key few
         // apps act on), the Left / Right arrows (back / forward: the phone's
         // own left-edge / right-edge gesture), and Alt + Left / Right flick
-        // the screen instead of being sent as keys.
+        // PageUp / PageDown and Alt + arrow keys flick / navigate the phone;
+        // plain arrow keys go straight to the phone as HID keys so they select
+        // IME candidates and move the text cursor while typing.
         std::optional<swipe_action> flick;
-        if (key == VK_NEXT || key == VK_DOWN)
+        if (key == VK_NEXT || (alt_down && key == VK_DOWN))
         {
             flick = swipe_action::next_below;
         }
-        else if (key == VK_PRIOR || key == VK_UP)
+        else if (key == VK_PRIOR || (alt_down && key == VK_UP))
         {
             flick = swipe_action::previous_above;
         }
         else if (alt_down && key == VK_RIGHT)
         {
-            flick = swipe_action::next_right;
-        }
-        else if (alt_down && key == VK_LEFT)
-        {
-            flick = swipe_action::previous_left;
-        }
-        else if (key == VK_RIGHT)
-        {
             flick = swipe_action::forward;
         }
-        else if (key == VK_LEFT)
+        else if (alt_down && key == VK_LEFT)
         {
             flick = swipe_action::back;
         }
@@ -3067,6 +3239,14 @@ namespace uxplay
                 log::debug("window: Esc, full screen off");
                 set_fullscreen(false);
                 escape_taken = true;
+                return 0;
+            }
+            if (wparam == VK_F2 && controlling())
+            {
+                if ((lparam & (1 << 30)) == 0)
+                {
+                    open_quick_input();
+                }
                 return 0;
             }
             if (wparam == VK_F8)

@@ -885,10 +885,20 @@ namespace uxplay
         ID3D11RenderTargetView *targets[] = {destination};
         context->OMSetRenderTargets(1, targets, nullptr);
         D3D11_VIEWPORT viewport{};
-        viewport.TopLeftX = static_cast<float>(std::floor((destination_width - view_width) / 2.0));
-        viewport.TopLeftY = static_cast<float>(std::floor((fit_height - view_height) / 2.0));
-        viewport.Width = static_cast<float>(std::round(view_width));
-        viewport.Height = static_cast<float>(std::round(view_height));
+        if (std::abs(destination_width - view_width) <= 2.0 && std::abs(fit_height - view_height) <= 2.0)
+        {
+            viewport.TopLeftX = 0.0F;
+            viewport.TopLeftY = 0.0F;
+            viewport.Width = static_cast<float>(destination_width);
+            viewport.Height = static_cast<float>(fit_height);
+        }
+        else
+        {
+            viewport.TopLeftX = static_cast<float>(std::floor((destination_width - view_width) / 2.0));
+            viewport.TopLeftY = static_cast<float>(std::floor((fit_height - view_height) / 2.0));
+            viewport.Width = static_cast<float>(std::round(view_width));
+            viewport.Height = static_cast<float>(std::round(view_height));
+        }
         viewport.MaxDepth = 1.0F;
         context->RSSetViewports(1, &viewport);
 
