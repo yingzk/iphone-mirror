@@ -579,7 +579,7 @@ namespace uxplay
         void end_left_swipe(std::optional<POINT> released);
         [[nodiscard]] double left_swipe_travel(POINT client) const;
         [[nodiscard]] bool control_key(bool pressed, WPARAM key, LPARAM details);
-        [[nodiscard]] bool ime_active(bool &composing) const;
+        bool input_method_detached{false};
         void update_dim();
         void destroy_dim();
 
@@ -1087,30 +1087,17 @@ namespace uxplay
         {
             release_remote_input();
         }
+        if (window != nullptr && ready != input_method_detached)
+        {
+            ImmAssociateContextEx(window, nullptr, ready ? 0 : IACE_DEFAULT);
+            input_method_detached = ready;
+        }
         if (overlay)
         {
             overlay->hide(); // the top bar appears when the pointer comes near the top
         }
         refresh_overlay();
         update_dim();
-    }
-
-    // The input method of this PC is on (Chinese, Japanese, ...) and may be
-    // composing text right now.  Then printable keys belong to it, and the
-    // text it commits goes to the phone as a whole (on_text).
-    bool video_window::state::ime_active(bool &composing) const
-    {
-        composing = false;
-        HIMC const context = ImmGetContext(window);
-        if (context == nullptr)
-        {
-            return false;
-        }
-        bool const open = ImmGetOpenStatus(context) != FALSE;
-        LONG const length = open ? ImmGetCompositionStringW(context, GCS_COMPSTR, nullptr, 0) : 0;
-        ImmReleaseContext(window, context);
-        composing = length > 0;
-        return open;
     }
 
     // A slight darkening of the picture while the phone is controlled and
@@ -3048,49 +3035,11 @@ namespace uxplay
                 return 0;
             }
             break;
-        case WM_IME_COMPOSITION:
-            // Text committed by the PC's input method goes to the phone as a
-            // whole (the companion keyboard inserts it).
-            if (controlling() && (lparam & GCS_RESULTSTR) != 0)
-            {
-                HIMC const context = ImmGetContext(window);
-                if (context != nullptr)
-                {
-                    LONG const bytes = ImmGetCompositionStringW(context, GCS_RESULTSTR, nullptr, 0);
-                    if (bytes > 0)
-                    {
-                        std::wstring text(static_cast<std::size_t>(bytes / static_cast<LONG>(sizeof(wchar_t))),
-                                          L'\0');
-                        ImmGetCompositionStringW(context, GCS_RESULTSTR, text.data(), bytes);
-                        if (!detached && callbacks.on_text && !text.empty())
-                        {
-                            callbacks.on_text(text);
-                        }
-                    }
-                    ImmReleaseContext(window, context);
-                }
-                return 0;
-            }
-            break;
         case WM_CHAR:
         case WM_SYSDEADCHAR:
         case WM_DEADCHAR:
             if (controlling())
             {
-                // Keys that went to the phone as HID produce a WM_CHAR too;
-                // it is swallowed.  A character the input method let through
-                // without composing (English mode of a Chinese IME, say) is
-                // text the user typed: it goes to the phone like committed
-                // text.
-                if (message == WM_CHAR && wparam >= 0x20 && wparam != 0x7F)
-                {
-                    bool composing = false;
-                    if (ime_active(composing) && !detached && callbacks.on_text)
-                    {
-                        wchar_t const letter = static_cast<wchar_t>(wparam);
-                        callbacks.on_text(std::wstring_view{&letter, 1});
-                    }
-                }
                 return 0;
             }
             break;
@@ -3137,26 +3086,6 @@ namespace uxplay
                     tray(tray_command::save_screenshot);
                 }
                 return 0;
-            }
-            if (controlling())
-            {
-                // With the PC's input method on (Chinese, Japanese, ...) the
-                // keys that compose text belong to it; the committed text
-                // arrives in WM_IME_COMPOSITION.  Shortcuts (Ctrl/Alt held)
-                // and keys that are not text still go to the phone.
-                bool composing = false;
-                bool const ime = ime_active(composing);
-                bool const shortcut = (GetKeyState(VK_CONTROL) < 0) || (lparam & (1 << 29)) != 0;
-                auto const text_key = [](WPARAM key)
-                {
-                    return key == VK_SPACE || (key >= '0' && key <= '9') || (key >= 'A' && key <= 'Z') ||
-                           (key >= VK_OEM_1 && key <= VK_OEM_3) || (key >= VK_OEM_4 && key <= VK_OEM_8) ||
-                           (key >= VK_NUMPAD0 && key <= VK_DIVIDE);
-                };
-                if (ime && !shortcut && (composing || text_key(wparam)))
-                {
-                    break; // to the input method (DefWindowProc)
-                }
             }
             if (controlling() && control_key(true, wparam, lparam))
             {
