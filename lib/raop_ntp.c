@@ -471,6 +471,9 @@ raop_ntp_init_socket(raop_ntp_t *raop_ntp, int use_ipv6)
     if (tsock == -1) {
         goto sockets_cleanup;
     }
+    int ntp_buf = 262144;
+    setsockopt(tsock, SOL_SOCKET, SO_RCVBUF, (const char *)&ntp_buf, sizeof(ntp_buf));
+    setsockopt(tsock, SOL_SOCKET, SO_SNDBUF, (const char *)&ntp_buf, sizeof(ntp_buf));
 
     raop_ntp->ntp_session = kernel_timestamp_session_create(raop_ntp, tsock);
     if (raop_ntp->ntp_session == NULL) {

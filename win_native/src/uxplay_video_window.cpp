@@ -2856,7 +2856,7 @@ namespace uxplay
                     int const band =
                         std::max(static_cast<int>((picture.bottom - picture.top) * bottom_swipe_band),
                                  MulDiv(bottom_swipe_band_least_dip, static_cast<int>(GetDpiForWindow(window)), 96));
-                    if (point.y >= picture.bottom - band)
+                    if (point.y >= picture.bottom - band && position->first >= 0.25 && position->first <= 0.75)
                     {
                         begin_bottom_swipe(point);
                         return 0;
@@ -2864,7 +2864,7 @@ namespace uxplay
                     int const left_band =
                         std::max(static_cast<int>((picture.right - picture.left) * left_swipe_band),
                                  MulDiv(left_swipe_band_least_dip, static_cast<int>(GetDpiForWindow(window)), 96));
-                    if (point.x <= picture.left + left_band)
+                    if (point.x <= picture.left + left_band && position->second <= 0.88)
                     {
                         begin_left_swipe(point);
                         return 0;
